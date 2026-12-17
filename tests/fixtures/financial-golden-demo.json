@@ -1,0 +1,102 @@
+{
+  "status": "DEMO ONLY; unvalidated; all monetary values decimal strings; not production defaults",
+  "cases": [
+    {
+      "id": "FIN-01",
+      "input": {
+        "principal": "12000000",
+        "periods": 12,
+        "period_rate": "0.01",
+        "method": "flat"
+      },
+      "expected": {
+        "principal_per_period": "1000000",
+        "interest_per_period": "120000",
+        "payment_per_period": "1120000",
+        "total": "13440000"
+      }
+    },
+    {
+      "id": "FIN-02",
+      "input": {
+        "principal": "1000000",
+        "periods": 3,
+        "period_rate": "0",
+        "rounding": "demo final residual"
+      },
+      "expected": {
+        "principal_rows": [
+          "333333",
+          "333333",
+          "333334"
+        ]
+      }
+    },
+    {
+      "id": "FIN-04",
+      "input": {
+        "principal_outstanding": "12000000",
+        "interest_due": "120000",
+        "receipt": "500000",
+        "allocation": "demo interest-first"
+      },
+      "expected": {
+        "interest": "120000",
+        "principal": "380000",
+        "principal_remaining": "11620000"
+      }
+    },
+    {
+      "id": "FIN-05",
+      "input": {
+        "reverse": "FIN-04",
+        "intervening_events": false
+      },
+      "expected": {
+        "principal_remaining": "12000000",
+        "original_retained": true
+      }
+    },
+    {
+      "id": "FIN-06",
+      "input": {
+        "principal_outstanding": "1000000",
+        "receipts": [
+          "800000",
+          "800000"
+        ],
+        "interest_due": "0",
+        "excess": "demo suspense"
+      },
+      "expected": {
+        "principal_remaining": "0",
+        "unapplied": "600000"
+      }
+    },
+    {
+      "id": "FIN-09",
+      "input": {
+        "principal": "1200000",
+        "periods": 2,
+        "period_rate": "0.01",
+        "method": "annuity",
+        "rounding": "demo half-up to rupiah per period, final residual"
+      },
+      "expected": {
+        "payments": [
+          "609015",
+          "609015"
+        ],
+        "principal": [
+          "597015",
+          "602985"
+        ],
+        "interest": [
+          "12000",
+          "6030"
+        ],
+        "total": "1218030"
+      }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+# Development backlog
+
+Draft. All items NOT_STARTED. Stage is dependency guidance, not an unconditional calendar commitment. P0* and P1* etc from SRS require scope check. Financial posting and journal built together, not postponed. G0–G6 gates in decision register. All original FR IDs preserved, see CSV for filtering. Do not implement every item at once.
+
+## Sprint roadmap
+| Stage | Proposed delivery | Exit evidence |
+| --- | --- | --- |
+| 0 | Discovery / G0 | scope, legal/IP, decisions, independent finance reviewer |
+| 1 | Foundation & integration skeleton | CI, identity, scope, audit, outbox, no real adapter |
+| 2 | Master, customer, survey | versioned offering, KYC review, form history |
+| 3 | Origination | approved synthetic application with negative tests |
+| 4 | Financial engine + agreement + basic insurance + disbursement | signed golden cases; balanced atomic events; sandbox only |
+| 5 | Payment, servicing, collection | partial/reversal/recon, concurrency, as-of aging, payoff |
+| 6 | Accounting/closing, reporting/compliance | EOD restart, GL reconciliation, golden report format |
+| 7 | Conditional expansion | scope-approved modules only; separate gates |
+| 8 | Migration/UAT/security/pilot prep | signed reconciliation, pentest, DR, acceptance |
+
+| Ticket | Stage | Priority | Module | FR / work | Dependencies | TBD | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BL-IAM-01 | 1 | P0 | foundation | **IAM-01** Login, MFA terutama akun berprivilege, RBAC, scope cabang, user lifecycle | G0 | TBD-06 TBD-12 | User cabang A tidak dapat membaca/menulis kontrak cabang B tanpa grant eksplisit; disabled user ditolak |
+| BL-IAM-02 | 1 | P0 | foundation | **IAM-02** Maker-checker, limit nominal, approval matrix bertingkat, delegation | G0 | TBD-06 TBD-12 | Self-approval ditolak; keputusan, waktu dan alasan tersimpan |
+| BL-AUD-01 | 1 | P0 | foundation | **AUD-01** Audit event untuk perubahan, approval, akses sensitif, export dan konfigurasi | G0 | TBD-06 TBD-12 | Actor, timestamp, action, object, reason, correlation ID dan perubahan terlacak; PII tidak bocor ke log |
+| BL-OPS-01 | 1 | P0 | foundation | **OPS-01** Monitoring, backup, restore, incident, batch control, admin support | G0 | TBD-06 TBD-12 | Restore diuji; operasi support tidak membuka akses silang pelanggan |
+| BL-INT-01 | 1 | P0 | integration | **INT-01** API versioning, outbox, import/export, retry dan integration monitoring | foundation | TBD-11 TBD-12 | External failure tidak menyebabkan transaksi internal setengah jadi; queue failure terlihat |
+| BL-INT-02 | 1 | P1* | integration | **INT-02** Integrasi vendor eKYC, e-sign, insurer, notifikasi dan payment | foundation | TBD-11 TBD-12 | Sandbox dan kontrak resmi tersedia; data minimal; signature/callback divalidasi |
+| BL-CFG-01 | 2 | P0 | master-product | **CFG-01** Master office, supplier, bank, kalender, mata uang, reason, numbering | foundation | TBD-01 TBD-02 TBD-06 | Nomor unik pada scope yang disepakati; kalender memengaruhi due date sesuai aturan |
+| BL-CFG-02 | 2 | P0 | master-product | **CFG-02** Product offering, tenor, rate, fee, DP, penalti, insurance, allocation versioning | foundation | TBD-01 TBD-02 TBD-06 | Kontrak aktif mempertahankan versi saat aktivasi meski konfigurasi berubah |
+| BL-CUS-01 | 2 | P0 | customer-document | **CUS-01** Customer individu/badan usaha, alamat, identitas, kontak, guarantor, deduplikasi | foundation master-product | TBD-07 TBD-12 | Identitas dinormalisasi, konflik duplikat masuk review, data sensitif dimasking |
+| BL-CUS-02 | 2 | P0 | customer-document | **CUS-02** KYC/CDD, beneficial owner, screening, dasar pemrosesan, dokumen | foundation master-product | TBD-07 TBD-12 | Kasus yang wajib diperiksa tidak dapat dilanjutkan tanpa clearance berwenang |
+| BL-DOC-01 | 2 | P0 | customer-document | **DOC-01** Upload dokumen, metadata, checklist, hash, versi, antivirus, akses terbatas | foundation master-product | TBD-07 TBD-12 | Dokumen berbahaya dikarantina; download lintas scope ditolak; versi lama terlacak |
+| BL-SRV-01 | 2 | P0 | survey | **SRV-01** Survey order/task, form version, assignment, hasil, foto/dokumen, review | customer-document master-product | TBD-06 TBD-07 TBD-12 | Surveyor melihat task sendiri; hasil submitted tidak ditimpa; rework berversi |
+| BL-LOS-01 | 3 | P0 | origination | **LOS-01** Draft aplikasi, simulator pembiayaan, objek pembiayaan, fee, syarat, submit | customer-document master-product survey | TBD-01 TBD-02 TBD-06 TBD-07 | Submit memvalidasi field wajib dan menyimpan snapshot penawaran |
+| BL-LOS-02 | 3 | P0 | origination | **LOS-02** Credit analysis, income/expense, kemampuan bayar, hasil pemeriksaan debitur, scoring rules, exception | customer-document master-product survey | TBD-01 TBD-02 TBD-06 TBD-07 | Keputusan menyimpan input, rule version, rekomendasi, alasan dan approver; manual override terotorisasi |
+| BL-LOS-03 | 3 | P0 | origination | **LOS-03** Workflow approve/reject/return, approval expiry | customer-document master-product survey | TBD-01 TBD-02 TBD-06 TBD-07 | Aplikasi ditolak tidak bisa menjadi kontrak; keputusan kadaluarsa harus direview |
+| BL-AGR-01 | 4 | P0 | agreement-assets | **AGR-01** Agreement dari aplikasi approved, guarantor, aset, syarat dan kontrak PDF, checklist | origination financial-engine insurance-basic | TBD-02 TBD-03 TBD-06 TBD-08 | Retry aktivasi tidak membuat kontrak ganda; perubahan kontrak melalui event resmi |
+| BL-AGR-02 | 4 | P0 | agreement-assets | **AGR-02** Schedule angsuran, effective/flat sesuai produk, rounding dan final installment | origination financial-engine insurance-basic | TBD-02 TBD-03 TBD-06 TBD-08 | Jadwal memenuhi golden cases finance; total pokok sama dengan pokok kontrak |
+| BL-AST-01 | 4 | P0 | agreement-assets | **AST-01** Asset type/category/master, serial/VIN, BPKB atau dokumen relevan, custody dan release | origination financial-engine insurance-basic | TBD-02 TBD-03 TBD-06 TBD-08 | Dokumen/aset tidak dilepas tanpa kondisi yang disetujui dan otorisasi |
+| BL-LMS-01 | 4 | P0 | financial-engine | **LMS-01** Outstanding, billing, statement, denda, days past due, account history | foundation master-product | TBD-02 TBD-03 TBD-04 TBD-05 | Hasil konsisten pada business date yang sama; aturan alokasi berversi |
+| BL-ACC-01 | 4 | P0 | financial-engine | **ACC-01** COA, mapping jurnal berversi, double-entry GL/subledger atau GL adapter terverifikasi | foundation master-product | TBD-02 TBD-03 TBD-04 TBD-05 | Setiap posted event menghasilkan debit=kredit per currency; reference event unik |
+| BL-DIS-01 | 4 | P0 | disbursement | **DIS-01** Disbursement request, payable supplier, validasi rekening, approval, bukti bank, status | agreement-assets financial-engine integration | TBD-05 TBD-06 TBD-11 | Pencairan pending tidak tercatat sebagai settled; duplicate request tidak menggandakan transfer |
+| BL-INS-01 | 4 | P0* | insurance-basic | **INS-01** Polis dasar per aset, insurer, coverage, premi, masa berlaku, checklist | customer-document master-product | TBD-09 | Status polis/dokumen memenuhi syarat aktivasi yang berlaku untuk produk |
+| BL-PAY-01 | 5 | P0 | payment | **PAY-01** Receipt tunai/transfer, allocation pokok/bunga/fee/denda, partial/advance payment | agreement-assets financial-engine disbursement integration | TBD-03 TBD-04 TBD-05 TBD-11 | Payment teralokasi penuh atau masuk unapplied fund, tidak membuat saldo negatif tanpa aturan |
+| BL-PAY-02 | 5 | P0 | payment | **PAY-02** Reversal, correction, refund, suspense, settlement bank | agreement-assets financial-engine disbursement integration | TBD-03 TBD-04 TBD-05 TBD-11 | Reversal dengan alasan dan approval membuat transaksi kompensasi dan jurnal, bukan delete |
+| BL-PAY-03 | 5 | P0 | payment | **PAY-03** Import mutasi bank, matching, unmatched queue, duplicate detection | agreement-assets financial-engine disbursement integration | TBD-03 TBD-04 TBD-05 TBD-11 | File yang diimpor ulang tidak menambah receipt; mismatch dapat ditelusuri |
+| BL-PAY-04 | 5 | P1 | payment | **PAY-04** Virtual account, payment provider, callback, recon otomatis | agreement-assets financial-engine disbursement integration | TBD-03 TBD-04 TBD-05 TBD-11 | Callback duplikat/terlambat/invalid tidak menghasilkan pembayaran ganda |
+| BL-LMS-02 | 5 | P0 | servicing | **LMS-02** Early payoff quotation, settlement, clearance dan penutupan kontrak | payment financial-engine | TBD-03 TBD-04 TBD-05 TBD-08 | Quote punya expiry; kontrak ditutup hanya setelah kewajiban diselesaikan atau disetujui |
+| BL-LMS-03 | 5 | P0* | servicing | **LMS-03** Restructure, reschedule, amendment, write-off terkendali | payment financial-engine | TBD-03 TBD-04 TBD-05 TBD-08 | Jadwal lama tetap tersimpan, dampak jurnal dan saldo diuji, write-off berbeda dari penghapusan hak tagih |
+| BL-COL-01 | 5 | P0 | collection | **COL-01** Bucket DPD, worklist desk/field collector, assignment, activity, promise to pay | payment financial-engine | TBD-04 TBD-08 | Bucket berdasarkan tanggal bisnis; riwayat PTP dan hasil tidak hilang |
+| BL-COL-02 | 5 | P0 | collection | **COL-02** Reminder/surat, complaint, pembatasan kontak sesuai kebijakan hukum, bukti delivery | payment financial-engine | TBD-04 TBD-08 | Kontak di luar aturan ditolak atau ditangani lewat pengecualian yang sah; audit mencatat tindakan |
+| BL-ACC-02 | 6 | P0 | accounting-closing | **ACC-02** Trial balance, aging, kas/bank, AP/AR, rekonsiliasi, adjustment | financial-engine payment | TBD-05 TBD-13 | Saldo sumber dapat ditelusuri ke ledger; selisih masuk exception queue |
+| BL-ACC-03 | 6 | P0 | accounting-closing | **ACC-03** EOD/EOM, accrual, business date, calendar, period lock, restart job | financial-engine payment | TBD-05 TBD-13 | Rerun tidak menggandakan posting; period closed menolak posting kecuali reopen resmi |
+| BL-ACC-04 | 6 | P0* | accounting-closing | **ACC-04** Data staging CKPN/penurunan nilai, pemetaan standar akuntansi dan export/adapter | financial-engine payment | TBD-05 TBD-13 | Perhitungan atau hasil impor divalidasi akuntan, dapat dilacak ke kontrak dan period |
+| BL-RPT-01 | 6 | P0 | reporting-compliance | **RPT-01** Dashboard portfolio, outstanding, overdue, DPD, collection, disbursement, cash, NPF sesuai definisi | accounting-closing customer-document collection | TBD-07 TBD-08 TBD-12 TBD-13 | Agregat sama dengan sumber pada cut-off yang sama; filter scope berlaku |
+| BL-RPT-02 | 6 | P0 | reporting-compliance | **RPT-02** SLIK dan laporan berkala regulator: staging, validasi format, approval, export, koreksi | accounting-closing customer-document collection | TBD-07 TBD-08 TBD-12 TBD-13 | Golden file valid, bukti pengiriman/hasil validasi tersimpan; tidak mengklaim koneksi API tanpa otorisasi |
+| BL-CMP-01 | 6 | P0 | reporting-compliance | **CMP-01** Complaint handling, AML case, screening review, regulatory evidence register | accounting-closing customer-document collection | TBD-07 TBD-08 TBD-12 TBD-13 | SLA, assignment, status, bukti dan penyelesaian dapat dilacak |
+| BL-CMP-02 | 6 | P0 | reporting-compliance | **CMP-02** Dasar pemrosesan, hak subjek data, retention, legal hold, pembatasan export | accounting-closing customer-document collection | TBD-07 TBD-08 TBD-12 TBD-13 | Permintaan dapat ditangani tanpa menghapus catatan yang wajib dipertahankan |
+| BL-REC-01 | 7 | P1* | recovery | **REC-01** Review kasus, RAL, legal checklist, approval penarikan aset, inventory, release | collection servicing financial-engine | TBD-05 TBD-08 | Tidak dapat menerbitkan instruksi atau melakukan release tanpa prasyarat legal dan approval |
+| BL-REC-02 | 7 | P1* | recovery | **REC-02** Lelang/penjualan aset, proceeds, biaya, settlement, kekurangan/kelebihan hasil | collection servicing financial-engine | TBD-05 TBD-08 | Penerimaan penjualan dan alokasi mengikuti kebijakan, audit dan jurnal dapat direkonsiliasi |
+| BL-INS-02 | 7 | P1* | insurance-advanced | **INS-02** Billing premi, pembayaran insurer, komisi, batch invoice | insurance-basic payment financial-engine | TBD-05 TBD-09 | Nilai premi dan invoice dapat dicocokkan dengan kontrak dan AP |
+| BL-INS-03 | 7 | P1* | insurance-advanced | **INS-03** Klaim, refund, endorsement, approval, histori dan dokumen | insurance-basic payment financial-engine | TBD-05 TBD-09 | Klaim dapat dilacak; endorsement tidak menghilangkan polis sebelumnya |
+| BL-PDC-01 | 7 | P2* | pdc | **PDC-01** PDC receipt, alokasi, custody, transit, send, return, withdraw, cancel | payment collection | TBD-04 TBD-05 TBD-10 | Cek belum cair tidak dianggap dana settled; chain of custody utuh |
+| BL-COM-01 | 7 | P1* | commission | **COM-01** Komisi supplier/sales/insurer, accrual, payout, clawback | origination financial-engine payment | TBD-05 TBD-10 | Nilai komisi mengikuti snapshot aturan dan kondisi pembayaran |
+| BL-COL-03 | 7 | P1* | mobile-field | **COL-03** Mobile PWA collection dan survey, offline queue, konflik sync | survey collection | TBD-08 TBD-12 | Data terenkripsi lokal, sync idempotent, scope tugas, foto/lokasi berdasarkan dasar pemrosesan |
+| BL-POR-01 | 7 | P2 | portal | **POR-01** Portal debitur/dealer, statement, status aplikasi, ticket | origination payment reporting-compliance | TBD-07 TBD-12 | Akses hanya ke objek sendiri; dokumen sensitif dan pembayaran memakai kontrol yang sesuai |
+| BL-MIG-01 | 8 | P0 | migration | **MIG-01** Staging migration, mapping legacy, reconciliation, dry run, cutover dan rollback | accounting-closing reporting-compliance | TBD-14 TBD-12 | Jumlah record, saldo per kontrak, jadwal, GL dan dokumen cocok dengan sumber yang disetujui |
+
+## Definition of ready
+Requirement ID, approved scope, dependencies, explicit unresolved decisions, data ownership, test expected, security impact and human reviewer. For demo, synthetic policy explicitly labeled and blocked in production.
+## Definition of done
+Approved plan, code review, tests actually executed, migrations reviewed, traceability and audit evidence updated, no regressions or critical unresolved issues. User acceptance and release approvals separate from coding done.

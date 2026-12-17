@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.dump
+*.bak
+*.log
+playwright-report/
+test-results/
+references/diagram_relasi_offline.html
+references/extracted/
+local-data/

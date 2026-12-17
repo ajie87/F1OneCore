@@ -1,0 +1,2 @@
+# Independent review prompt
+Review current diff against FR IDs and approved decisions. No edits. Prioritize financial consistency, duplicate/lost updates, scope leaks, self approval, mutable history, rounding, race conditions, callback replay, migration data loss, secret/PII exposure, missing tests and unapproved business rules. Check tests independently against signed fixtures. Report findings with severity, file/line, reproduction, impact, suggested remediation, and evidence. Explicitly state what was not executed. Human reviewer decides merge.

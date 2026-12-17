@@ -1,0 +1,3 @@
+source_table,source_column,target_entity,target_field,type,transform,validation,owner,status
+AGRMNT,AGRMNT_ID,agreement,legacy_id,TBD,TBD,TBD,IT/Finance,TBD
+INST_SCHDL,INST_SCHDL_ID,installment,legacy_id,TBD,TBD,TBD,IT/Finance,TBD

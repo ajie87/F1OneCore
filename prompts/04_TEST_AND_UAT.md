@@ -1,0 +1,2 @@
+# QA and UAT prompt
+Read test plan, tracking/test-cases.csv and relevant rules. Select FR IDs for current branch. Generate unit, integration with disposable DB, E2E and negative tests. Do not alter approved golden expected; use synthetic inputs only. Include concurrency and failure injection for financial changes, cross-scope denial, audit. After approval execute actual test commands, capture exit codes and failing IDs. No production or real data. Produce evidence summary and unresolved gaps; do not mark UAT passed without user sign-off.
