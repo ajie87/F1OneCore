@@ -1,0 +1,30 @@
+name: FinCore CI (Gate G1)
+
+on:
+  pull_request:
+  push:
+    branches: [main, "chore/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Unit tests (IAM, Maker-Checker, Audit Redaction, Callback Signature/Replay)
+        run: pnpm test:unit
+      - name: Dependency vulnerability audit
+        run: pnpm audit --audit-level=high

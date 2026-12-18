@@ -1,0 +1,69 @@
+# FinCore Multifinance — Local Pure Open Source Stack (Gate G1)
+# Compatible with: podman compose -f infra/compose.yml up -d
+#                  docker compose -f infra/compose.yml up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: fincore-postgres
+    environment:
+      POSTGRES_USER: fincore
+      POSTGRES_PASSWORD: fincore_dev_only_change_me
+      POSTGRES_DB: fincore_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - fincore_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fincore -d fincore_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-test:
+    image: postgres:17-alpine
+    container_name: fincore-postgres-test
+    environment:
+      POSTGRES_USER: fincore_test
+      POSTGRES_PASSWORD: fincore_test_disposable
+      POSTGRES_DB: fincore_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fincore_test -d fincore_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: fincore-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: keycloak_dev_only_change_me
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/fincore-dev-realm.json:/opt/keycloak/data/import/fincore-dev-realm.json:ro
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: fincore-seaweedfs
+    command: ["server", "-s3", "-dir=/data"]
+    ports:
+      - "8333:8333"
+    volumes:
+      - fincore_s3_data:/data
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: fincore-valkey
+    profiles: ["queue"]
+    ports:
+      - "6379:6379"
+
+volumes:
+  fincore_pg_data:
+  fincore_s3_data:
