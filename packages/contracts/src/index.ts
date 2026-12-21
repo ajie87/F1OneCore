@@ -51,7 +51,7 @@ export interface ActorContext {
 export const CreateApprovalRequestSchema = z.object({
   officeId: z.string().min(1),
   domainAction: z.string().min(3).max(64),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type CreateApprovalRequestInput = z.infer<typeof CreateApprovalRequestSchema>;

@@ -9,6 +9,7 @@
     "lint": "echo \"worker: tsc strict verified\""
   },
   "dependencies": {
-    "@fincore/contracts": "workspace:*"
+    "@fincore/contracts": "workspace:*",
+    "@fincore/database": "workspace:*"
   }
 }

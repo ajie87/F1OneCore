@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DomainError, type ActorContext } from '@fincore/contracts';
 import { assertDemoModeAllowed, parseDecimalString } from '@fincore/domain-finance';
 import { FoundationService } from './foundation.service.js';
-import { WebhookService } from '../integration/webhook.service.js';
+import { InMemoryFoundationRepository } from './in-memory-foundation.repository.js';
+import { WebhookService, InMemoryWebhookRepository } from '../integration/webhook.service.js';
 
 const makerA: ActorContext = {
   userId: 'user-maker-a',
@@ -43,69 +44,69 @@ const disabledUser: ActorContext = {
   correlationId: 'corr-005',
 };
 
+function newService(): FoundationService {
+  return new FoundationService(new InMemoryFoundationRepository());
+}
+
 describe('Gate G1 Foundation Vertical Slice (IAM-01, IAM-02, AUD-01, OPS-01, INT-01)', () => {
   it('OPS-01: returns health status with Asia/Jakarta timezone and correlationId', () => {
-    const svc = new FoundationService();
+    const svc = newService();
     const health = svc.getHealth('corr-health-1', false);
     expect(health.status).toBe('ok');
     expect(health.timezone).toBe('Asia/Jakarta');
     expect(health.correlationId).toBe('corr-health-1');
   });
 
-  it('TC-IAM-01 / SEC-01: denies cross-office read/write and disabled users', () => {
-    const svc = new FoundationService();
-    const req = svc.createApprovalRequest(makerA, {
+  it('TC-IAM-01 / SEC-01: denies cross-office read/write and disabled users', async () => {
+    const svc = newService();
+    const req = await svc.createApprovalRequest(makerA, {
       officeId: 'OFFICE-A',
       domainAction: 'CFG_PUBLISH_OFFERING',
     });
 
-    expect(() => svc.getApprovalRequest(staffB, req.id)).toThrow(DomainError);
-    try {
-      svc.getApprovalRequest(staffB, req.id);
-    } catch (e) {
-      expect((e as DomainError).code).toBe('FORBIDDEN_OFFICE_SCOPE');
-    }
+    await expect(svc.getApprovalRequest(staffB, req.id)).rejects.toMatchObject({
+      code: 'FORBIDDEN_OFFICE_SCOPE',
+    });
 
-    expect(() =>
+    await expect(
       svc.createApprovalRequest(disabledUser, {
         officeId: 'OFFICE-A',
         domainAction: 'CFG_PUBLISH_OFFERING',
       })
-    ).toThrow(DomainError);
+    ).rejects.toBeInstanceOf(DomainError);
   });
 
-  it('TC-IAM-02 / SEC-02: blocks self-approval even with dual roles and records audit evidence', () => {
-    const svc = new FoundationService();
-    const req = svc.createApprovalRequest(dualRoleMakerA, {
+  it('TC-IAM-02 / SEC-02: blocks self-approval even with dual roles and records audit evidence', async () => {
+    const svc = newService();
+    const req = await svc.createApprovalRequest(dualRoleMakerA, {
       officeId: 'OFFICE-A',
       domainAction: 'DISB_APPROVE_TEST',
     });
 
-    expect(() =>
+    await expect(
       svc.decideApprovalRequest(dualRoleMakerA, req.id, {
         decision: 'APPROVED',
         reason: 'Attempting self approval',
         expectedVersion: 1,
       })
-    ).toThrow(DomainError);
+    ).rejects.toMatchObject({ code: 'FORBIDDEN_SELF_APPROVAL' });
 
-    const audits = svc.listAuditEvents();
+    const audits = await svc.listAuditEvents();
     expect(audits.some((a) => a.action === 'SELF_APPROVAL_BLOCKED')).toBe(true);
 
-    // Independent checker in same office succeeds
-    const approved = svc.decideApprovalRequest(checkerA, req.id, {
+    const approved = await svc.decideApprovalRequest(checkerA, req.id, {
       decision: 'APPROVED',
       reason: 'Verified independently by checker',
       expectedVersion: 1,
     });
     expect(approved.status).toBe('APPROVED');
     expect(approved.checkerUserId).toBe(checkerA.userId);
-    expect(svc.listOutboxEvents().length).toBe(2);
+    expect((await svc.listOutboxEvents()).length).toBe(2);
   });
 
-  it('TC-AUD-01 / SEC-05: redacts PII fields from audit event diffs', () => {
-    const svc = new FoundationService();
-    svc.createApprovalRequest(makerA, {
+  it('TC-AUD-01 / SEC-05: redacts PII fields from audit event diffs', async () => {
+    const svc = newService();
+    await svc.createApprovalRequest(makerA, {
       officeId: 'OFFICE-A',
       domainAction: 'CUS_KYC_REVIEW',
       metadata: {
@@ -115,7 +116,7 @@ describe('Gate G1 Foundation Vertical Slice (IAM-01, IAM-02, AUD-01, OPS-01, INT
       },
     });
 
-    const audit = svc.listAuditEvents()[0];
+    const audit = (await svc.listAuditEvents())[0];
     expect(audit).toBeDefined();
     const serialized = JSON.stringify(audit);
     expect(serialized).not.toContain('3174010101900001');
@@ -124,13 +125,12 @@ describe('Gate G1 Foundation Vertical Slice (IAM-01, IAM-02, AUD-01, OPS-01, INT
     expect(serialized).toContain('branch-ok');
   });
 
-  it('TC-INT-01 / SEC-04: rejects invalid webhook signature, deduplicates replay, and rejects payload mismatch', () => {
-    const wh = new WebhookService('synthetic-test-secret-key-0123456789');
+  it('TC-INT-01 / SEC-04: rejects invalid webhook signature, deduplicates replay, and rejects payload mismatch', async () => {
+    const wh = new WebhookService('synthetic-test-secret-key-0123456789', new InMemoryWebhookRepository());
     const body = JSON.stringify({ ref: 'DEMO-001', amount: '500000' });
-    const sig = wh.signPayload(body);
+    const sig = wh.signForTest(body);
 
-    // Invalid signature rejected (401)
-    expect(() =>
+    await expect(
       wh.acceptCallback({
         provider: 'sandbox-bank',
         idempotencyKey: 'key-1',
@@ -138,10 +138,9 @@ describe('Gate G1 Foundation Vertical Slice (IAM-01, IAM-02, AUD-01, OPS-01, INT
         signatureHex: '0000deadbeef',
         correlationId: 'corr-wh-1',
       })
-    ).toThrow(DomainError);
+    ).rejects.toMatchObject({ code: 'INVALID_WEBHOOK_SIGNATURE' });
 
-    // Valid first delivery
-    const first = wh.acceptCallback({
+    const first = await wh.acceptCallback({
       provider: 'sandbox-bank',
       idempotencyKey: 'key-1',
       rawBody: body,
@@ -150,8 +149,7 @@ describe('Gate G1 Foundation Vertical Slice (IAM-01, IAM-02, AUD-01, OPS-01, INT
     });
     expect(first.replayed).toBe(false);
 
-    // Valid replay returns same ackId without duplicating
-    const replay = wh.acceptCallback({
+    const replay = await wh.acceptCallback({
       provider: 'sandbox-bank',
       idempotencyKey: 'key-1',
       rawBody: body,
@@ -161,22 +159,17 @@ describe('Gate G1 Foundation Vertical Slice (IAM-01, IAM-02, AUD-01, OPS-01, INT
     expect(replay.replayed).toBe(true);
     expect(replay.ackId).toBe(first.ackId);
 
-    // Same key with tampered/different payload throws 409 IDEMPOTENCY_CONFLICT
     const diffBody = JSON.stringify({ ref: 'DEMO-001', amount: '999999' });
-    const diffSig = wh.signPayload(diffBody);
-    try {
+    const diffSig = wh.signForTest(diffBody);
+    await expect(
       wh.acceptCallback({
         provider: 'sandbox-bank',
         idempotencyKey: 'key-1',
         rawBody: diffBody,
         signatureHex: diffSig,
         correlationId: 'corr-wh-4',
-      });
-      expect.unreachable('Should have thrown IDEMPOTENCY_CONFLICT');
-    } catch (e) {
-      expect((e as DomainError).statusCode).toBe(409);
-      expect((e as DomainError).code).toBe('IDEMPOTENCY_CONFLICT');
-    }
+      })
+    ).rejects.toMatchObject({ statusCode: 409, code: 'IDEMPOTENCY_CONFLICT' });
   });
 
   it('ADR-004 guard: parses decimal strings and blocks DEMO_MODE in production', () => {

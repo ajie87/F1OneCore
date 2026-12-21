@@ -48,14 +48,23 @@ export interface OutboxEventEntity {
   idempotencyKey: string;
   payloadHash: string;
   payloadJson: Record<string, unknown>;
-  status: 'PENDING';
+  status: 'PENDING' | 'DISPATCHED' | 'DEAD_LETTER';
   createdAt: string;
 }
 
+export interface FoundationRepository {
+  withTransaction<T>(fn: (tx: FoundationRepository) => Promise<T>): Promise<T>;
+  insertApprovalRequest(entity: ApprovalRequestEntity): Promise<void>;
+  findApprovalRequest(id: string): Promise<ApprovalRequestEntity | null>;
+  updateApprovalRequest(entity: ApprovalRequestEntity): Promise<boolean>;
+  insertAuditEvent(entity: AuditEventEntity): Promise<void>;
+  listAuditEvents(officeId?: string): Promise<AuditEventEntity[]>;
+  insertOutboxEvent(entity: OutboxEventEntity): Promise<void>;
+  listOutboxEvents(): Promise<OutboxEventEntity[]>;
+}
+
 export class FoundationService {
-  private readonly approvals = new Map<string, ApprovalRequestEntity>();
-  private readonly audits: AuditEventEntity[] = [];
-  private readonly outbox: OutboxEventEntity[] = [];
+  constructor(private readonly repo: FoundationRepository) {}
 
   getHealth(correlationId: string, dbConnected = false): HealthResponse {
     return {
@@ -69,7 +78,10 @@ export class FoundationService {
     };
   }
 
-  createApprovalRequest(rawActor: ActorContext | null, rawInput: CreateApprovalRequestInput): ApprovalRequestEntity {
+  async createApprovalRequest(
+    rawActor: ActorContext | null,
+    rawInput: CreateApprovalRequestInput
+  ): Promise<ApprovalRequestEntity> {
     const corr = rawActor?.correlationId ?? crypto.randomUUID();
     const actor = assertAuthenticated(rawActor, corr);
     const parsed = CreateApprovalRequestSchema.safeParse(rawInput);
@@ -94,30 +106,36 @@ export class FoundationService {
       decidedAt: null,
     };
 
-    this.approvals.set(entity.id, entity);
-    this.appendAudit({
-      officeId: entity.officeId,
-      actorId: actor.userId,
-      correlationId: actor.correlationId,
-      action: 'APPROVAL_REQUEST_CREATED',
-      resourceType: 'approval_request',
-      resourceId: entity.id,
-      reason: null,
-      rawDiff: { domainAction: entity.domainAction, metadata: parsed.data.metadata ?? null },
-    });
-    this.appendOutbox('foundation.approval.requested', `req:${entity.id}`, {
-      approvalRequestId: entity.id,
-      officeId: entity.officeId,
-      domainAction: entity.domainAction,
+    await this.repo.withTransaction(async (tx) => {
+      await tx.insertApprovalRequest(entity);
+      await tx.insertAuditEvent(
+        this.buildAuditEvent({
+          officeId: entity.officeId,
+          actorId: actor.userId,
+          correlationId: actor.correlationId,
+          action: 'APPROVAL_REQUEST_CREATED',
+          resourceType: 'approval_request',
+          resourceId: entity.id,
+          reason: null,
+          rawDiff: { domainAction: entity.domainAction, metadata: parsed.data.metadata ?? null },
+        })
+      );
+      await tx.insertOutboxEvent(
+        this.buildOutboxEvent('foundation.approval.requested', `req:${entity.id}`, {
+          approvalRequestId: entity.id,
+          officeId: entity.officeId,
+          domainAction: entity.domainAction,
+        })
+      );
     });
 
     return entity;
   }
 
-  getApprovalRequest(rawActor: ActorContext | null, id: string): ApprovalRequestEntity {
+  async getApprovalRequest(rawActor: ActorContext | null, id: string): Promise<ApprovalRequestEntity> {
     const corr = rawActor?.correlationId ?? crypto.randomUUID();
     const actor = assertAuthenticated(rawActor, corr);
-    const entity = this.approvals.get(id);
+    const entity = await this.repo.findApprovalRequest(id);
     if (!entity) {
       throw new DomainError(403, 'FORBIDDEN_OFFICE_SCOPE', 'Record not accessible.', actor.correlationId);
     }
@@ -125,11 +143,11 @@ export class FoundationService {
     return entity;
   }
 
-  decideApprovalRequest(
+  async decideApprovalRequest(
     rawActor: ActorContext | null,
     id: string,
     rawInput: DecideApprovalRequestInput
-  ): ApprovalRequestEntity {
+  ): Promise<ApprovalRequestEntity> {
     const corr = rawActor?.correlationId ?? crypto.randomUUID();
     const actor = assertAuthenticated(rawActor, corr);
     const parsed = DecideApprovalRequestSchema.safeParse(rawInput);
@@ -137,7 +155,7 @@ export class FoundationService {
       throw new DomainError(422, 'VALIDATION_ERROR', parsed.error.message, actor.correlationId);
     }
 
-    const existing = this.approvals.get(id);
+    const existing = await this.repo.findApprovalRequest(id);
     if (!existing) {
       throw new DomainError(403, 'FORBIDDEN_OFFICE_SCOPE', 'Record not accessible.', actor.correlationId);
     }
@@ -147,16 +165,18 @@ export class FoundationService {
     try {
       assertMakerChecker(existing.makerUserId, actor.userId, actor.correlationId);
     } catch (err) {
-      this.appendAudit({
-        officeId: existing.officeId,
-        actorId: actor.userId,
-        correlationId: actor.correlationId,
-        action: 'SELF_APPROVAL_BLOCKED',
-        resourceType: 'approval_request',
-        resourceId: existing.id,
-        reason: parsed.data.reason,
-        rawDiff: { attemptedDecision: parsed.data.decision },
-      });
+      await this.repo.insertAuditEvent(
+        this.buildAuditEvent({
+          officeId: existing.officeId,
+          actorId: actor.userId,
+          correlationId: actor.correlationId,
+          action: 'SELF_APPROVAL_BLOCKED',
+          resourceType: 'approval_request',
+          resourceId: existing.id,
+          reason: parsed.data.reason,
+          rawDiff: { attemptedDecision: parsed.data.decision },
+        })
+      );
       throw err;
     }
 
@@ -178,35 +198,50 @@ export class FoundationService {
       decidedAt: new Date().toISOString(),
     };
 
-    this.approvals.set(updated.id, updated);
-    this.appendAudit({
-      officeId: updated.officeId,
-      actorId: actor.userId,
-      correlationId: actor.correlationId,
-      action: `APPROVAL_REQUEST_${updated.status}`,
-      resourceType: 'approval_request',
-      resourceId: updated.id,
-      reason: updated.decisionReason,
-      rawDiff: { from: 'PENDING', to: updated.status },
+    return this.repo.withTransaction(async (tx) => {
+      const changed = await tx.updateApprovalRequest(updated);
+      if (!changed) {
+        throw new DomainError(
+          409,
+          'INVALID_STATE_TRANSITION',
+          'Approval request version conflicted (optimistic lock).',
+          actor.correlationId
+        );
+      }
+      await tx.insertAuditEvent(
+        this.buildAuditEvent({
+          officeId: updated.officeId,
+          actorId: actor.userId,
+          correlationId: actor.correlationId,
+          action: `APPROVAL_REQUEST_${updated.status}`,
+          resourceType: 'approval_request',
+          resourceId: updated.id,
+          reason: updated.decisionReason,
+          rawDiff: { from: 'PENDING', to: updated.status },
+        })
+      );
+      await tx.insertOutboxEvent(
+        this.buildOutboxEvent('foundation.approval.decided', `dec:${updated.id}:v${updated.version}`, {
+          approvalRequestId: updated.id,
+          officeId: updated.officeId,
+          status: updated.status,
+        })
+      );
+      return updated;
     });
-    this.appendOutbox('foundation.approval.decided', `dec:${updated.id}:v${updated.version}`, {
-      approvalRequestId: updated.id,
-      officeId: updated.officeId,
-      status: updated.status,
-    });
-
-    return updated;
   }
 
-  listAuditEvents(): readonly AuditEventEntity[] {
-    return Object.freeze([...this.audits]);
+  async listAuditEvents(officeId?: string): Promise<readonly AuditEventEntity[]> {
+    const events = await this.repo.listAuditEvents(officeId);
+    return Object.freeze(events);
   }
 
-  listOutboxEvents(): readonly OutboxEventEntity[] {
-    return Object.freeze([...this.outbox]);
+  async listOutboxEvents(): Promise<readonly OutboxEventEntity[]> {
+    const events = await this.repo.listOutboxEvents();
+    return Object.freeze(events);
   }
 
-  private appendAudit(args: {
+  private buildAuditEvent(args: {
     officeId: string;
     actorId: string;
     correlationId: string;
@@ -215,35 +250,31 @@ export class FoundationService {
     resourceId: string;
     reason: string | null;
     rawDiff: Record<string, unknown>;
-  }): void {
-    this.audits.push(
-      Object.freeze({
-        id: crypto.randomUUID(),
-        officeId: args.officeId,
-        actorId: args.actorId,
-        correlationId: args.correlationId,
-        action: args.action,
-        resourceType: args.resourceType,
-        resourceId: args.resourceId,
-        reason: args.reason,
-        redactedDiff: redactPii(args.rawDiff),
-        createdAt: new Date().toISOString(),
-      })
-    );
+  }): AuditEventEntity {
+    return {
+      id: crypto.randomUUID(),
+      officeId: args.officeId,
+      actorId: args.actorId,
+      correlationId: args.correlationId,
+      action: args.action,
+      resourceType: args.resourceType,
+      resourceId: args.resourceId,
+      reason: args.reason,
+      redactedDiff: redactPii(args.rawDiff),
+      createdAt: new Date().toISOString(),
+    };
   }
 
-  private appendOutbox(topic: string, idempotencyKey: string, payloadJson: Record<string, unknown>): void {
+  private buildOutboxEvent(topic: string, idempotencyKey: string, payloadJson: Record<string, unknown>): OutboxEventEntity {
     const payloadHash = crypto.createHash('sha256').update(JSON.stringify(payloadJson)).digest('hex');
-    this.outbox.push(
-      Object.freeze({
-        id: crypto.randomUUID(),
-        topic,
-        idempotencyKey,
-        payloadHash,
-        payloadJson,
-        status: 'PENDING',
-        createdAt: new Date().toISOString(),
-      })
-    );
+    return {
+      id: crypto.randomUUID(),
+      topic,
+      idempotencyKey,
+      payloadHash,
+      payloadJson,
+      status: 'PENDING',
+      createdAt: new Date().toISOString(),
+    };
   }
 }
