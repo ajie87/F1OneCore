@@ -3,6 +3,7 @@ import type { ActorContext, CreateApprovalRequestInput, DecideApprovalRequestInp
 import { DomainError } from '@fincore/contracts';
 import { createPrismaClient, type PrismaClient } from '@fincore/database';
 import { FoundationService, type FoundationRepository } from '../../apps/api/src/modules/foundation/foundation.service.js';
+import type { ApprovalRule } from '../../apps/api/src/modules/foundation/approval-policy.js';
 import { PrismaFoundationRepository } from '../../apps/api/src/modules/foundation/prisma-foundation.repository.js';
 import { WebhookService } from '../../apps/api/src/modules/integration/webhook.service.js';
 import { PrismaWebhookRepository } from '../../apps/api/src/modules/integration/prisma-webhook.repository.js';
@@ -12,7 +13,7 @@ import { createApp } from '../../apps/api/src/main.js';
 
 export const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ??
-  'postgresql://fincore_test:fincore_test_disposable@127.0.0.1:5433/fincore_test?schema=public';
+  'postgresql://fincore_test:fincore_test_disposable@127.0.0.1:5434/fincore_test?schema=public';
 
 export interface IntegrationHarness {
   prisma: PrismaClient;
@@ -25,13 +26,17 @@ export interface IntegrationHarness {
   dualRoleA: ActorContext;
   staffB: ActorContext;
   disabledA: ActorContext;
+  opsAdminA: ActorContext;
+  auditorA: ActorContext;
   close(): Promise<void>;
   reset(): Promise<void>;
 }
 
+export const TEST_OPS_SCOPE = 'scope-int-test';
+
 async function truncateAll(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "webhook_delivery", "outbox_event", "audit_event", "approval_request", "user_office", "iam_user", "office" CASCADE'
+    'TRUNCATE TABLE "backup_restore_evidence", "incident", "job_run", "webhook_delivery", "outbox_event", "audit_event", "approval_request", "approval_delegation", "approval_rule", "user_office", "iam_user", "office" CASCADE'
   );
 }
 
@@ -46,6 +51,8 @@ export async function createIntegrationHarness(): Promise<IntegrationHarness> {
   const staffBUserId = randomUUID();
   const disabledUserId = randomUUID();
   const dualRoleUserId = randomUUID();
+  const opsAdminUserId = randomUUID();
+  const auditorUserId = randomUUID();
 
   async function seed(): Promise<void> {
     await truncateAll(prisma);
@@ -57,6 +64,8 @@ export async function createIntegrationHarness(): Promise<IntegrationHarness> {
     await repo.insertUser({ id: staffBUserId, oidcSubject: `oidc-${staffBUserId}`, status: 'ACTIVE', mfaEnforced: true });
     await repo.insertUser({ id: disabledUserId, oidcSubject: `oidc-${disabledUserId}`, status: 'DISABLED', mfaEnforced: true });
     await repo.insertUser({ id: dualRoleUserId, oidcSubject: `oidc-${dualRoleUserId}`, status: 'ACTIVE', mfaEnforced: true });
+    await repo.insertUser({ id: opsAdminUserId, oidcSubject: `oidc-${opsAdminUserId}`, status: 'ACTIVE', mfaEnforced: true });
+    await repo.insertUser({ id: auditorUserId, oidcSubject: `oidc-${auditorUserId}`, status: 'ACTIVE', mfaEnforced: true });
 
     await repo.insertUserOffice({ id: randomUUID(), userId: makerUserId, officeId: officeA, roleCode: 'branch_maker' });
     await repo.insertUserOffice({ id: randomUUID(), userId: checkerUserId, officeId: officeA, roleCode: 'branch_checker' });
@@ -64,6 +73,21 @@ export async function createIntegrationHarness(): Promise<IntegrationHarness> {
     await repo.insertUserOffice({ id: randomUUID(), userId: dualRoleUserId, officeId: officeA, roleCode: 'branch_checker' });
     await repo.insertUserOffice({ id: randomUUID(), userId: staffBUserId, officeId: officeB, roleCode: 'branch_maker' });
     await repo.insertUserOffice({ id: randomUUID(), userId: staffBUserId, officeId: officeB, roleCode: 'branch_checker' });
+    await repo.insertUserOffice({ id: randomUUID(), userId: opsAdminUserId, officeId: officeA, roleCode: 'system_admin' });
+    await repo.insertUserOffice({ id: randomUUID(), userId: auditorUserId, officeId: officeA, roleCode: 'auditor' });
+
+    const approvalRule: ApprovalRule = {
+      id: randomUUID(),
+      officeId: officeA,
+      domainAction: 'DISB_APPROVE_TEST',
+      tier: 'TIER-1',
+      checkerRole: 'branch_checker',
+      minAmount: '0',
+      maxAmount: '15000000',
+      version: 'demo-v1',
+      active: true,
+    };
+    await repo.insertApprovalRule(approvalRule);
   }
 
   await seed();
@@ -117,6 +141,22 @@ export async function createIntegrationHarness(): Promise<IntegrationHarness> {
       roles: ['branch_maker'],
       correlationId: 'corr-int-disabled-a',
     },
+    opsAdminA: {
+      userId: opsAdminUserId,
+      oidcSubject: `oidc-${opsAdminUserId}`,
+      status: 'ACTIVE',
+      officeIds: [officeA],
+      roles: ['system_admin'],
+      correlationId: 'corr-int-ops-admin',
+    },
+    auditorA: {
+      userId: auditorUserId,
+      oidcSubject: `oidc-${auditorUserId}`,
+      status: 'ACTIVE',
+      officeIds: [officeA],
+      roles: ['auditor'],
+      correlationId: 'corr-int-auditor',
+    },
     async reset(): Promise<void> {
       await seed();
     },
@@ -135,6 +175,7 @@ export async function createHttpApp(harness: IntegrationHarness): Promise<INestA
   return createApp({
     databaseUrl: TEST_DB_URL,
     webhookSigningSecret: 'synthetic-integration-secret-0123456789',
+    opsScopeKey: TEST_OPS_SCOPE,
     oidc: { mockMode: true },
   });
 }

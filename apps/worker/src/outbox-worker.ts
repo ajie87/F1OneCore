@@ -29,6 +29,11 @@ interface ClaimedRow {
   retry_count: number;
 }
 
+function safeDispatchError(error: unknown): string {
+  const name = error instanceof Error && error.name ? error.name : 'UnknownError';
+  return `OUTBOX_DISPATCH_FAILED:${name}`;
+}
+
 export interface OutboxWorkerOptions {
   batchSize?: number;
   maxRetries?: number;
@@ -101,7 +106,7 @@ export class OutboxWorker {
         const nextRetry = row.retry_count + 1;
         const dead = nextRetry >= this.maxRetries;
         if (dead) deadLettered += 1;
-        const message = err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500);
+        const message = safeDispatchError(err);
         await this.prisma.$executeRawUnsafe(
           `UPDATE outbox_event SET status = $2, retry_count = $3, last_error = $4, locked_at = NULL WHERE id = $1::uuid`,
           row.id,

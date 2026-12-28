@@ -15,11 +15,22 @@ import {
   assertRole,
   redactPii,
 } from './security.js';
+import {
+  resolveApprovalPolicy,
+  selectApprovalRule,
+  type ApprovalDelegation,
+  type ApprovalRule,
+} from './approval-policy.js';
 
 export interface ApprovalRequestEntity {
   id: string;
   officeId: string;
   domainAction: string;
+  amount: string | null;
+  approvalRuleId: string | null;
+  approvalTier: string | null;
+  approvalPolicyVersion: string | null;
+  approvalCheckerRole: string | null;
   makerUserId: string;
   checkerUserId: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -56,25 +67,39 @@ export interface FoundationRepository {
   withTransaction<T>(fn: (tx: FoundationRepository) => Promise<T>): Promise<T>;
   insertApprovalRequest(entity: ApprovalRequestEntity): Promise<void>;
   findApprovalRequest(id: string): Promise<ApprovalRequestEntity | null>;
+  listApprovalRequests(args: {
+    officeIds: readonly string[];
+    status?: ApprovalRequestEntity['status'];
+  }): Promise<ApprovalRequestEntity[]>;
   updateApprovalRequest(entity: ApprovalRequestEntity): Promise<boolean>;
   insertAuditEvent(entity: AuditEventEntity): Promise<void>;
-  listAuditEvents(officeId?: string): Promise<AuditEventEntity[]>;
+  listAuditEvents(args: {
+    officeIds: readonly string[];
+    officeId?: string;
+    action?: string;
+    resourceType?: string;
+  }): Promise<AuditEventEntity[]>;
   insertOutboxEvent(entity: OutboxEventEntity): Promise<void>;
   listOutboxEvents(): Promise<OutboxEventEntity[]>;
+  listApprovalRules(args: { officeId: string; domainAction: string }): Promise<ApprovalRule[]>;
+  listApprovalDelegations(args: { officeId: string; delegateUserId: string }): Promise<ApprovalDelegation[]>;
 }
 
 export class FoundationService {
   constructor(private readonly repo: FoundationRepository) {}
 
-  getHealth(correlationId: string, dbConnected = false): HealthResponse {
+  getHealth(
+    correlationId: string,
+    databaseStatus: 'connected' | 'unavailable' | 'not_configured' = 'not_configured'
+  ): HealthResponse {
     return {
-      status: 'ok',
+      status: databaseStatus === 'connected' ? 'ok' : 'degraded',
       service: 'fincore-api',
       version: '0.1.0-g1',
       businessDate: new Date().toISOString().slice(0, 10),
       timezone: 'Asia/Jakarta',
       correlationId,
-      database: dbConnected ? 'connected' : 'not_configured',
+      database: databaseStatus,
     };
   }
 
@@ -93,10 +118,27 @@ export class FoundationService {
     assertRole(actor, 'branch_maker');
 
     const now = new Date().toISOString();
+    const selectedRule = parsed.data.amount
+      ? selectApprovalRule({
+          officeId: parsed.data.officeId,
+          domainAction: parsed.data.domainAction,
+          amount: parsed.data.amount,
+          rules: await this.repo.listApprovalRules({
+            officeId: parsed.data.officeId,
+            domainAction: parsed.data.domainAction,
+          }),
+          correlationId: actor.correlationId,
+        })
+      : null;
     const entity: ApprovalRequestEntity = {
       id: crypto.randomUUID(),
       officeId: parsed.data.officeId,
       domainAction: parsed.data.domainAction,
+      amount: parsed.data.amount ?? null,
+      approvalRuleId: selectedRule?.id ?? null,
+      approvalTier: selectedRule?.tier ?? null,
+      approvalPolicyVersion: selectedRule?.version ?? null,
+      approvalCheckerRole: selectedRule?.checkerRole ?? null,
       makerUserId: actor.userId,
       checkerUserId: null,
       status: 'PENDING',
@@ -117,7 +159,7 @@ export class FoundationService {
           resourceType: 'approval_request',
           resourceId: entity.id,
           reason: null,
-          rawDiff: { domainAction: entity.domainAction, metadata: parsed.data.metadata ?? null },
+          rawDiff: { domainAction: entity.domainAction, amount: entity.amount, metadata: parsed.data.metadata ?? null },
         })
       );
       await tx.insertOutboxEvent(
@@ -125,11 +167,27 @@ export class FoundationService {
           approvalRequestId: entity.id,
           officeId: entity.officeId,
           domainAction: entity.domainAction,
+          amount: entity.amount,
+          approvalRuleId: entity.approvalRuleId,
+          approvalPolicyVersion: entity.approvalPolicyVersion,
         })
       );
     });
 
     return entity;
+  }
+
+  async listApprovalRequests(
+    rawActor: ActorContext | null,
+    filter?: { status?: ApprovalRequestEntity['status'] }
+  ): Promise<readonly ApprovalRequestEntity[]> {
+    const corr = rawActor?.correlationId ?? crypto.randomUUID();
+    const actor = assertAuthenticated(rawActor, corr);
+    const items = await this.repo.listApprovalRequests({
+      officeIds: actor.officeIds,
+      ...(filter?.status ? { status: filter.status } : {}),
+    });
+    return Object.freeze(items);
   }
 
   async getApprovalRequest(rawActor: ActorContext | null, id: string): Promise<ApprovalRequestEntity> {
@@ -139,7 +197,35 @@ export class FoundationService {
     if (!entity) {
       throw new DomainError(403, 'FORBIDDEN_OFFICE_SCOPE', 'Record not accessible.', actor.correlationId);
     }
-    assertOfficeScope(actor, entity.officeId);
+    try {
+      assertOfficeScope(actor, entity.officeId);
+    } catch (err) {
+      await this.repo.insertAuditEvent(
+        this.buildAuditEvent({
+          officeId: entity.officeId,
+          actorId: actor.userId,
+          correlationId: actor.correlationId,
+          action: 'APPROVAL_REQUEST_READ_DENIED',
+          resourceType: 'approval_request',
+          resourceId: entity.id,
+          reason: 'office_scope',
+          rawDiff: {},
+        })
+      );
+      throw err;
+    }
+    await this.repo.insertAuditEvent(
+      this.buildAuditEvent({
+        officeId: entity.officeId,
+        actorId: actor.userId,
+        correlationId: actor.correlationId,
+        action: 'APPROVAL_REQUEST_READ',
+        resourceType: 'approval_request',
+        resourceId: entity.id,
+        reason: null,
+        rawDiff: {},
+      })
+    );
     return entity;
   }
 
@@ -160,7 +246,35 @@ export class FoundationService {
       throw new DomainError(403, 'FORBIDDEN_OFFICE_SCOPE', 'Record not accessible.', actor.correlationId);
     }
     assertOfficeScope(actor, existing.officeId);
-    assertRole(actor, 'branch_checker');
+
+    if (existing.amount !== null) {
+      if (!existing.approvalRuleId || !existing.approvalTier || !existing.approvalPolicyVersion || !existing.approvalCheckerRole) {
+        throw new DomainError(403, 'FORBIDDEN_APPROVAL_LIMIT', 'Approval policy snapshot is incomplete.', actor.correlationId);
+      }
+      resolveApprovalPolicy({
+        actor,
+        officeId: existing.officeId,
+        domainAction: existing.domainAction,
+        amount: existing.amount,
+        rules: [{
+          id: existing.approvalRuleId,
+          officeId: existing.officeId,
+          domainAction: existing.domainAction,
+          tier: existing.approvalTier,
+          checkerRole: existing.approvalCheckerRole,
+          minAmount: existing.amount,
+          maxAmount: existing.amount,
+          version: existing.approvalPolicyVersion,
+          active: true,
+        }],
+        delegations: await this.repo.listApprovalDelegations({
+          officeId: existing.officeId,
+          delegateUserId: actor.userId,
+        }),
+      });
+    } else {
+      assertRole(actor, 'branch_checker');
+    }
 
     try {
       assertMakerChecker(existing.makerUserId, actor.userId, actor.correlationId);
@@ -231,8 +345,40 @@ export class FoundationService {
     });
   }
 
-  async listAuditEvents(officeId?: string): Promise<readonly AuditEventEntity[]> {
-    const events = await this.repo.listAuditEvents(officeId);
+  async listAuditEvents(
+    rawActor: ActorContext | null,
+    filter?: { officeId?: string; action?: string; resourceType?: string }
+  ): Promise<readonly AuditEventEntity[]> {
+    const corr = rawActor?.correlationId ?? crypto.randomUUID();
+    const actor = assertAuthenticated(rawActor, corr);
+    if (filter?.officeId) {
+      assertOfficeScope(actor, filter.officeId);
+    }
+    const events = await this.repo.listAuditEvents({
+      officeIds: actor.officeIds,
+      ...(filter?.officeId ? { officeId: filter.officeId } : {}),
+      ...(filter?.action ? { action: filter.action } : {}),
+      ...(filter?.resourceType ? { resourceType: filter.resourceType } : {}),
+    });
+    const auditOffices = filter?.officeId ? [filter.officeId] : [...actor.officeIds];
+    for (const officeId of auditOffices) {
+      await this.repo.insertAuditEvent(
+        this.buildAuditEvent({
+          officeId,
+          actorId: actor.userId,
+          correlationId: actor.correlationId,
+          action: 'AUDIT_EVENTS_READ',
+          resourceType: 'audit_event',
+          resourceId: 'audit-scope',
+          reason: null,
+          rawDiff: {
+            officeId: filter?.officeId ?? null,
+            action: filter?.action ?? null,
+            resourceType: filter?.resourceType ?? null,
+          },
+        })
+      );
+    }
     return Object.freeze(events);
   }
 

@@ -1,4 +1,5 @@
 import type { ApprovalRequestEntity, AuditEventEntity, FoundationRepository, OutboxEventEntity } from './foundation.service.js';
+import type { ApprovalDelegation, ApprovalRule } from './approval-policy.js';
 
 type StoredApproval = ApprovalRequestEntity;
 type StoredAudit = AuditEventEntity;
@@ -12,6 +13,8 @@ export class InMemoryFoundationRepository implements FoundationRepository {
   private readonly approvals = new Map<string, StoredApproval>();
   private readonly audits: StoredAudit[] = [];
   private readonly outbox: StoredOutbox[] = [];
+  private readonly rules: ApprovalRule[] = [];
+  private readonly delegations: ApprovalDelegation[] = [];
 
   constructor() {
     if (process.env.NODE_ENV === 'production') {
@@ -50,12 +53,38 @@ export class InMemoryFoundationRepository implements FoundationRepository {
     return;
   }
 
+  async insertApprovalRule(rule: ApprovalRule): Promise<void> {
+    this.rules.push(rule);
+  }
+
+  async insertApprovalDelegation(delegation: ApprovalDelegation): Promise<void> {
+    this.delegations.push(delegation);
+  }
+
+  async listApprovalRules(args: { officeId: string; domainAction: string }): Promise<ApprovalRule[]> {
+    return this.rules.filter((rule) => rule.officeId === args.officeId && rule.domainAction === args.domainAction);
+  }
+
+  async listApprovalDelegations(args: { officeId: string; delegateUserId: string }): Promise<ApprovalDelegation[]> {
+    return this.delegations.filter((item) => item.officeId === args.officeId && item.delegateUserId === args.delegateUserId);
+  }
+
   async insertApprovalRequest(entity: ApprovalRequestEntity): Promise<void> {
     this.approvals.set(entity.id, entity);
   }
 
   async findApprovalRequest(id: string): Promise<ApprovalRequestEntity | null> {
     return this.approvals.get(id) ?? null;
+  }
+
+  async listApprovalRequests(args: {
+    officeIds: readonly string[];
+    status?: ApprovalRequestEntity['status'];
+  }): Promise<ApprovalRequestEntity[]> {
+    return [...this.approvals.values()]
+      .filter((item) => args.officeIds.includes(item.officeId))
+      .filter((item) => (args.status ? item.status === args.status : true))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async updateApprovalRequest(entity: ApprovalRequestEntity): Promise<boolean> {
@@ -71,8 +100,17 @@ export class InMemoryFoundationRepository implements FoundationRepository {
     this.audits.push(entity);
   }
 
-  async listAuditEvents(officeId?: string): Promise<AuditEventEntity[]> {
-    return officeId ? this.audits.filter((a) => a.officeId === officeId) : [...this.audits];
+  async listAuditEvents(args: {
+    officeIds: readonly string[];
+    officeId?: string;
+    action?: string;
+    resourceType?: string;
+  }): Promise<AuditEventEntity[]> {
+    const officeIds = args.officeId ? [args.officeId] : args.officeIds;
+    return this.audits
+      .filter((audit) => officeIds.includes(audit.officeId))
+      .filter((audit) => (args.action ? audit.action === args.action : true))
+      .filter((audit) => (args.resourceType ? audit.resourceType === args.resourceType : true));
   }
 
   async insertOutboxEvent(entity: OutboxEventEntity): Promise<void> {

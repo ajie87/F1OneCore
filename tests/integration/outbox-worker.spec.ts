@@ -119,7 +119,7 @@ describe('G1 outbox worker against real PostgreSQL (INT-01)', () => {
     let row = await prisma.outboxEvent.findFirstOrThrow();
     expect(row.status).toBe('PENDING');
     expect(row.retryCount).toBe(1);
-    expect(row.lastError).toContain('sandbox adapter down');
+    expect(row.lastError).toBe('OUTBOX_DISPATCH_FAILED:Error');
     expect(row.lockedAt).toBeNull();
 
     await worker.runOnce();

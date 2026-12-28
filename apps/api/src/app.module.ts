@@ -4,30 +4,39 @@ import { createPrismaClient, type PrismaClient } from '@fincore/database';
 import type { ActorContext, HealthResponse, CreateApprovalRequestInput, DecideApprovalRequestInput } from '@fincore/contracts';
 import { FoundationService, type FoundationRepository, type ApprovalRequestEntity, type AuditEventEntity, type OutboxEventEntity } from './modules/foundation/foundation.service.js';
 import { PrismaFoundationRepository } from './modules/foundation/prisma-foundation.repository.js';
+import { OperationsService } from './modules/operations/operations.service.js';
+import { PrismaOperationsRepository } from './modules/operations/prisma-operations.repository.js';
 import { WebhookService, type WebhookCallbackResult } from './modules/integration/webhook.service.js';
 import { PrismaWebhookRepository } from './modules/integration/prisma-webhook.repository.js';
 import { TOKEN_VERIFIER, type TokenVerifier } from './auth/token-verifier.js';
 import { MockOidcVerifier } from './auth/mock-oidc.verifier.js';
 import { OidcTokenVerifier } from './auth/oidc.verifier.js';
 import { AuthGuard } from './auth/auth.guard.js';
+import { IdentityResolver } from './auth/identity-resolver.js';
+import { IDENTITY_RESOLVER } from './auth/identity-resolver-token.js';
 import {
   ApprovalRequestsController,
+  AuditEventsController,
   HealthController,
   IntegrationsController,
 } from './http/controllers.js';
 import { DomainErrorFilter } from './http/domain-error.filter.js';
+import { OperationsController } from './http/operations.controller.js';
 import {
   DATABASE_HEALTH,
   FOUNDATION_SERVICE,
+  OPERATIONS_SERVICE,
   WEBHOOK_SERVICE,
   type DatabaseHealthProbe,
   type FoundationApi,
+  type OperationsApi,
   type WebhookApi,
 } from './http/tokens.js';
 
 export interface ApiModuleOptions {
   databaseUrl: string;
   webhookSigningSecret: string;
+  opsScopeKey?: string;
   oidc: {
     mockMode: boolean;
     issuerUrl?: string;
@@ -57,6 +66,9 @@ export class ApiModule {
       options.webhookSigningSecret,
       new PrismaWebhookRepository(prisma)
     );
+    const operationsService = new OperationsService(new PrismaOperationsRepository(prisma), {
+      scopeKey: options.opsScopeKey ?? 'dev-local-client',
+    });
     const tokenVerifier = createTokenVerifier(options);
 
     const foundationProvider: Provider = {
@@ -67,15 +79,20 @@ export class ApiModule {
       provide: WEBHOOK_SERVICE,
       useValue: webhookService as unknown as WebhookApi,
     };
+    const operationsProvider: Provider = {
+      provide: OPERATIONS_SERVICE,
+      useValue: operationsService as unknown as OperationsApi,
+    };
     const dbHealthProvider: Provider = {
       provide: DATABASE_HEALTH,
       useValue: {
-        isConnected: async (): Promise<boolean> => {
+        getStatus: async (): Promise<'connected' | 'unavailable' | 'not_configured'> => {
+          if (!options.databaseUrl) return 'not_configured';
           try {
             await prisma.$queryRaw`SELECT 1`;
-            return true;
+            return 'connected';
           } catch {
-            return false;
+            return 'unavailable';
           }
         },
       } satisfies DatabaseHealthProbe,
@@ -84,6 +101,10 @@ export class ApiModule {
       provide: TOKEN_VERIFIER,
       useValue: tokenVerifier,
     };
+    const identityResolverProvider: Provider = {
+      provide: IDENTITY_RESOLVER,
+      useValue: new IdentityResolver(prisma),
+    };
 
     return {
       module: ApiModule,
@@ -91,13 +112,21 @@ export class ApiModule {
       providers: [
         foundationProvider,
         webhookProvider,
+        operationsProvider,
         dbHealthProvider,
         verifierProvider,
+        identityResolverProvider,
         AuthGuard,
         { provide: APP_FILTER, useClass: DomainErrorFilter },
       ],
-      controllers: [HealthController, ApprovalRequestsController, IntegrationsController],
-      exports: [FOUNDATION_SERVICE, WEBHOOK_SERVICE, DATABASE_HEALTH, TOKEN_VERIFIER],
+      controllers: [
+        HealthController,
+        ApprovalRequestsController,
+        AuditEventsController,
+        IntegrationsController,
+        OperationsController,
+      ],
+      exports: [FOUNDATION_SERVICE, WEBHOOK_SERVICE, OPERATIONS_SERVICE, DATABASE_HEALTH, TOKEN_VERIFIER],
     };
   }
 }

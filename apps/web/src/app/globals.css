@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+:root {
+  --fincore-navy: #0f2a43;
+  --fincore-teal: #0e7c86;
+  --fincore-sand: #f4f1ea;
+  --fincore-ink: #17212b;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--fincore-sand);
+  color: var(--fincore-ink);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fincore-teal);
+  outline-offset: 2px;
+}

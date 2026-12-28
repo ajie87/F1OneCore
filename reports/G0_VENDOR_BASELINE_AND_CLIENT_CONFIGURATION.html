@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinCore Multifinance — G0 Vendor Baseline & Client Configuration</title>
+<style>
+:root{--navy:#102a43;--teal:#0e7c86;--sand:#f4f1ea;--ink:#17212b;--muted:#52606d;--line:#d9e2ec;--green:#087f5b;--amber:#b36b00;--red:#b42318;--blue:#175cd3}*{box-sizing:border-box}body{margin:0;background:var(--sand);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}.page{max-width:1180px;margin:auto;padding:28px 22px 64px}.hero{background:linear-gradient(135deg,var(--navy),#155e75);color:#fff;border-radius:18px;padding:34px 38px;box-shadow:0 12px 28px #102a4325}.eyebrow{text-transform:uppercase;letter-spacing:.13em;font-size:12px;color:#9ee6e8;font-weight:700}.hero h1{font-size:32px;line-height:1.12;margin:9px 0 12px}.hero p{max-width:900px;margin:0;color:#e6fffe}.meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:20px}.pill,.tag{display:inline-block;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}.pill.red,.tag.red{background:#fee4e2;color:#912018}.pill.amber,.tag.amber{background:#fff0c2;color:#7a4d00}.pill.blue,.tag.blue{background:#dbeafe;color:#174ea6}.pill.gray,.tag.gray{background:#eef2f6;color:#344054}.pill.green,.tag.green{background:#d1fadf;color:#05603a}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin:20px 0}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;box-shadow:0 3px 12px #102a430c}.card h3{font-size:15px;margin:0 0 7px;color:var(--navy)}.stat{font-size:25px;font-weight:800;line-height:1.1;margin:4px 0}.muted{color:var(--muted);font-size:13px}.section{margin-top:28px}.section h2{font-size:22px;margin:0 0 10px;color:var(--navy)}.section h3{font-size:16px;color:var(--navy);margin:21px 0 8px}.notice{border-left:5px solid var(--amber);background:#fff8e1;padding:14px 16px;border-radius:8px;margin:14px 0}.danger{border-left-color:var(--red);background:#fff1f0}.success{border-left-color:var(--green);background:#eaf8f1}.info{border-left-color:var(--blue);background:#eff6ff}.table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}table{width:100%;border-collapse:collapse;min-width:850px}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid #edf1f5}th{background:#f7f9fb;color:#344054;font-size:12px;text-transform:uppercase;letter-spacing:.04em}tr:last-child td{border-bottom:0}ul{margin-top:7px;padding-left:22px}li{margin:5px 0}a{color:#175cd3;text-decoration:none}a:hover{text-decoration:underline}.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0}.flow span{background:#fff;border:1px solid #b6e3e5;border-radius:9px;padding:10px 13px;font-weight:700;color:var(--navy)}.arrow{color:var(--teal);font-weight:800}.footer{border-top:1px solid var(--line);margin-top:36px;padding-top:16px;color:var(--muted);font-size:12px}@media(max-width:760px){.page{padding:16px 12px 40px}.hero{padding:25px 22px}.hero h1{font-size:27px}.grid{grid-template-columns:1fr}.section h2{font-size:20px}}@media print{body{background:#fff}.page{max-width:none;padding:0}.hero{box-shadow:none;print-color-adjust:exact}.card,.table-wrap{box-shadow:none;break-inside:avoid}a{color:inherit;text-decoration:none}}
+</style>
+</head>
+<body>
+<main class="page">
+<header class="hero">
+<div class="eyebrow">FinCore Multifinance · Product Governance</div>
+<h1>G0 Vendor Baseline &amp; Client Configuration</h1>
+<p>Model G0 untuk produk yang dijual ke beberapa perusahaan finance. FinCore menyediakan baseline produk dan kontrol inti. Setiap client memilih konfigurasi bisnisnya melalui versi yang disetujui.</p>
+<div class="meta"><span class="pill red">Status: PROPOSED</span><span class="pill amber">Belum menjadi approval client</span><span class="pill blue">Tanggal: 22 Desember 2026</span><span class="pill gray">Data dan contoh: sintetis</span></div>
+</header>
+
+<section class="grid">
+<div class="card"><h3>Model produk</h3><div class="stat">SaaS / private deployment</div><div class="muted">Satu codebase dengan configuration profile per perusahaan.</div></div>
+<div class="card"><h3>Yang dapat berubah</h3><div class="stat">Policy &amp; setup</div><div class="muted">Produk, rate, fee, limit, workflow, report, dan integrasi.</div></div>
+<div class="card"><h3>Yang tidak boleh dimatikan</h3><div class="stat">Control core</div><div class="muted">Isolation, authorization, audit, idempotency, journal balance, dan immutable events.</div></div>
+</section>
+
+<section class="section"><h2>Keputusan desain produk</h2>
+<div class="notice info"><strong>Rekomendasi:</strong> jangan menjual satu policy bisnis sebagai policy universal. Jual platform dengan vendor baseline yang aman, lalu lakukan client discovery untuk mengisi configuration profile dan approval record.</div>
+<p>Baseline FinCore adalah rekomendasi arsitektur dan kontrol. Configuration profile adalah pilihan operasional client. Approval client adalah bukti bahwa pilihan tersebut sudah diperiksa oleh pihak berwenang. Ketiganya disimpan terpisah agar perubahan satu client tidak mengubah baseline atau client lain.</p>
+<div class="flow"><span>Vendor baseline</span><b class="arrow">→</b><span>Client configuration draft</span><b class="arrow">→</b><span>Review &amp; maker-checker</span><b class="arrow">→</b><span>Published version</span><b class="arrow">→</b><span>UAT / pilot</span></div>
+</section>
+
+<section class="section"><h2>1. Vendor baseline FinCore</h2>
+<p>Baseline berikut direkomendasikan untuk semua deployment. Baseline ini menjadi default produk, tetapi tetap perlu disesuaikan dengan scope dan kontrak client.</p>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Baseline rekomendasi</th><th>Status</th><th>Catatan</th></tr></thead><tbody>
+<tr><td>Architecture</td><td>Modular monolith, API-first, PostgreSQL, object storage privat, worker outbox/EOD/reporting.</td><td><span class="tag blue">VENDOR DEFAULT</span></td><td>Multi-company shared deployment bukan default pilot.</td></tr>
+<tr><td>Tenant isolation</td><td>Database dan storage terpisah per perusahaan; query dan export tidak boleh lintas client.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Perubahan memerlukan architecture/security review.</td></tr>
+<tr><td>Identity</td><td>OIDC, MFA untuk akun privileged, RBAC, session revocation, deny by default.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Provider dapat dikonfigurasi, kontrol tidak dapat dihapus.</td></tr>
+<tr><td>Authorization</td><td>Server-side company scope, office scope, permission, record ownership, dan transaction limit.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>UI bukan tempat enforcement utama.</td></tr>
+<tr><td>Approval</td><td>Maker-checker, self-approval ditolak, delegation memiliki expiry.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Tier dan limit dapat berbeda per client.</td></tr>
+<tr><td>Money</td><td>Decimal/fixed-point, API nominal sebagai string, tidak memakai JS Number untuk arithmetic.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Precision, scale, dan rounding tetap menjadi client policy.</td></tr>
+<tr><td>Posting</td><td>Transaction atomik, journal balance, immutable posted event, reversal melalui event baru.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Mapping COA dan journal rule dapat dikonfigurasi.</td></tr>
+<tr><td>Integration</td><td>Outbox durable, idempotency, replay protection, retry dan dead-letter visibility.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Adapter hanya aktif bila kontrak/sandbox tersedia.</td></tr>
+<tr><td>Audit &amp; privacy</td><td>Audit append-only, correlation ID, redacted logs, PII minimization, scoped export.</td><td><span class="tag green">MANDATORY CONTROL</span></td><td>Retention dan legal hold mengikuti keputusan client dan hukum berlaku.</td></tr>
+<tr><td>Demo</td><td>Data sintetis dan fixture berlabel DEMO ONLY; tidak ada callback atau posting nyata.</td><td><span class="tag amber">DEMO RULE</span></td><td>Production credential dan production dump dilarang.</td></tr>
+</tbody></table></div></section>
+
+<section class="section"><h2>2. Client configuration profile</h2>
+<p>Setiap perusahaan memiliki profile yang versioned. Nilai default boleh dipakai untuk demo, tetapi transaksi client harus memakai profile yang telah dipublish dan memiliki effective date.</p>
+<div class="table-wrap"><table><thead><tr><th>Domain</th><th>Contoh pilihan client</th><th>Approval owner</th><th>Versioned?</th></tr></thead><tbody>
+<tr><td>Product</td><td>Jenis aset, eligibility, tenor, DP, nominal, fee, penalti, insurance.</td><td>Product Owner / Risk</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Calculation</td><td>Flat/anuitas, rate conversion, day count, due date, grace, holiday, rounding.</td><td>Finance / Risk</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Payment</td><td>Allocation order, partial, advance, suspense, overpayment, refund, waiver.</td><td>Finance / Operations</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Approval</td><td>Role, tier, amount limit, branch scope, delegation, expiry.</td><td>Risk / Operations</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Customer/KYC</td><td>Required fields, checklist, screening, beneficial owner, document types, consent.</td><td>Compliance / Risk</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Accounting</td><td>COA, journal mapping, revenue, fee, accrual, tax, impairment, close calendar.</td><td>Accounting</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Collection</td><td>DPD buckets, contact windows, PTP, reminder, dispute, escalation.</td><td>Collection / Legal</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Insurance</td><td>Coverage, insurer, premium, expiry, activation checklist.</td><td>Insurance / Finance</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Reports</td><td>KPI definitions, as-of date, columns, masking, export approval, report schema.</td><td>Accounting / Compliance</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Integrations</td><td>Bank, payment, eKYC, e-sign, insurer, SLIK, GL, notification.</td><td>IT / Operations</td><td><span class="tag green">Ya</span></td></tr>
+<tr><td>Operations</td><td>Business date, timezone, support access, retention, RPO/RTO, environment.</td><td>IT / Security / Compliance</td><td><span class="tag green">Ya</span></td></tr>
+</tbody></table></div></section>
+
+<section class="section"><h2>3. Control yang tidak boleh dikustomisasi tanpa engineering review</h2>
+<div class="notice danger">Konfigurasi client tidak boleh menjadi jalan untuk mematikan kontrol keamanan, isolation, audit, integritas ledger, atau idempotency.</div>
+<div class="table-wrap"><table><thead><tr><th>Control core</th><th>Perlakuan</th><th>Alasan</th></tr></thead><tbody>
+<tr><td>Company/office isolation</td><td><span class="tag red">Tidak dapat disable</span></td><td>Mencegah data silang perusahaan/cabang.</td></tr>
+<tr><td>Server-side authorization</td><td><span class="tag red">Tidak dapat disable</span></td><td>UI tidak boleh menjadi satu-satunya kontrol akses.</td></tr>
+<tr><td>Maker-checker dan self-approval guard</td><td><span class="tag red">Tidak dapat disable</span></td><td>Melindungi transaksi material dan rekam persetujuan.</td></tr>
+<tr><td>Decimal money dan journal balance</td><td><span class="tag red">Tidak dapat disable</span></td><td>Menjaga invariant finansial.</td></tr>
+<tr><td>Idempotency dan concurrency control</td><td><span class="tag red">Tidak dapat disable</span></td><td>Mencegah duplicate payment, posting, atau transfer.</td></tr>
+<tr><td>Immutable posted event</td><td><span class="tag red">Tidak dapat disable</span></td><td>Koreksi harus melalui reversal/adjustment yang diaudit.</td></tr>
+<tr><td>Audit access/export/config change</td><td><span class="tag red">Tidak dapat disable</span></td><td>Menyediakan rekonstruksi tindakan dan bukti kontrol.</td></tr>
+<tr><td>Secrets dan production data handling</td><td><span class="tag red">Tidak dapat disable</span></td><td>Mencegah paparan credential dan PII.</td></tr>
+</tbody></table></div></section>
+
+<section class="section"><h2>4. Versioning dan effective date</h2>
+<p>Setiap konfigurasi yang mempengaruhi kontrak atau transaksi harus memiliki versi. Kontrak aktif menyimpan snapshot versi yang dipakai saat aktivasi.</p>
+<div class="table-wrap"><table><thead><tr><th>Objek</th><th>Contoh snapshot</th><th>Aturan perubahan</th></tr></thead><tbody>
+<tr><td>Product offering</td><td>Offering v1, effective 2027-01-01</td><td>v2 hanya berlaku untuk aplikasi baru setelah tanggal efektif.</td></tr>
+<tr><td>Calculation rule</td><td>Flat 1%, rounding rupiah, calendar profile A</td><td>Kontrak lama tidak direcompute diam-diam.</td></tr>
+<tr><td>Allocation rule</td><td>Interest-first demo / policy client</td><td>Perubahan memakai effective date dan approval Finance.</td></tr>
+<tr><td>Approval matrix</td><td>Tier branch / area / committee</td><td>Request yang sudah dibuat menyimpan policy version.</td></tr>
+<tr><td>COA/journal mapping</td><td>COA profile dan posting rule version</td><td>Posted event menunjuk rule version yang digunakan.</td></tr>
+</tbody></table></div>
+<div class="notice success"><strong>Invariant:</strong> konfigurasi baru dapat dipakai untuk transaksi baru sesuai effective date. Histori, jurnal, schedule, dan approval transaksi lama tetap dapat direkonstruksi dengan snapshot versi sebelumnya.</div></section>
+
+<section class="section"><h2>5. Alur onboarding client baru</h2>
+<div class="flow"><span>Discovery</span><b class="arrow">→</b><span>Configuration draft</span><b class="arrow">→</b><span>Policy review</span><b class="arrow">→</b><span>Sandbox/UAT</span><b class="arrow">→</b><span>Publish</span><b class="arrow">→</b><span>Pilot approval</span></div>
+<div class="table-wrap"><table><thead><tr><th>Langkah</th><th>Output</th><th>Pihak yang terlibat</th><th>Gate</th></tr></thead><tbody>
+<tr><td>Discovery</td><td>Client scope, proses, policy, integrasi, data, dan exception.</td><td>Sales/BA, client Operations, Finance, Risk, Compliance, IT.</td><td>Client discovery accepted.</td></tr>
+<tr><td>Configuration draft</td><td>Client configuration profile v0.x dan daftar gap.</td><td>FinCore implementation team + client owner.</td><td>Definition of ready.</td></tr>
+<tr><td>Policy review</td><td>Formula, allocation, approval, accounting, KYC, privacy, report sign-off.</td><td>Client Finance/Risk/Compliance/IT.</td><td>Client G0 approval.</td></tr>
+<tr><td>Sandbox/UAT</td><td>Golden cases, negative access tests, E2E, report reconciliation.</td><td>QA, Operations, Finance, Security, client UAT.</td><td>UAT evidence.</td></tr>
+<tr><td>Publish</td><td>Configuration profile v1.0 dengan effective date dan audit reference.</td><td>Authorized checker.</td><td>Configuration publish.</td></tr>
+<tr><td>Pilot</td><td>Parallel run, daily reconciliation, incident/support model, exit criteria.</td><td>Client sponsor + FinCore delivery/operations.</td><td>Pilot approval.</td></tr>
+</tbody></table></div></section>
+
+<section class="section"><h2>6. Change request setelah client live</h2>
+<ol><li>Client membuat change request dengan alasan, object terdampak, dan tanggal yang diinginkan.</li><li>FinCore melakukan impact analysis pada contract, schedule, journal, report, authorization, migration, dan integration.</li><li>Business/Finance/Risk/Compliance memberi approval sesuai domain.</li><li>Perubahan dibuat sebagai draft configuration version baru.</li><li>Test dan UAT dijalankan dengan data sintetis atau data client yang telah diizinkan.</li><li>Checker mem-publish versi baru dengan effective date.</li><li>Audit menyimpan before/after, actor, reason, approval, test evidence, dan correlation ID.</li></ol>
+<div class="notice"><strong>Larangan:</strong> jangan mengedit configuration version yang sudah dipakai transaksi. Buat versi baru. Jangan mengubah saldo atau jurnal posted melalui update/delete langsung.</div></section>
+
+<section class="section"><h2>7. G0 checklist untuk produk vendor dan client</h2>
+<div class="table-wrap"><table><thead><tr><th>Checklist</th><th>Vendor FinCore</th><th>Client</th><th>Evidence</th><th>Status awal</th></tr></thead><tbody>
+<tr><td>Vendor architecture baseline</td><td>Menyiapkan ADR, module boundary, tenant model.</td><td>Review deployment dan data location.</td><td>ADR, architecture review.</td><td><span class="tag amber">PROPOSED</span></td></tr>
+<tr><td>Security baseline</td><td>Menetapkan control core.</td><td>Menetapkan provider, support access, retention, policy lokal.</td><td>Security checklist, threat model.</td><td><span class="tag amber">PROPOSED</span></td></tr>
+<tr><td>Product scope</td><td>Memberi template scope.</td><td>Memilih produk, cabang, proses, exception.</td><td>Pilot charter, scope approval.</td><td><span class="tag red">OPEN</span></td></tr>
+<tr><td>Finance rules</td><td>Menyiapkan engine capability dan golden-case template.</td><td>Menetapkan formula, rounding, allocation, COA, journal.</td><td>Signed worksheet dan mapping.</td><td><span class="tag red">OPEN</span></td></tr>
+<tr><td>Authority model</td><td>Menyiapkan configurable RBAC/approval engine.</td><td>Menetapkan roles, tiers, limits, delegation.</td><td>Approval matrix.</td><td><span class="tag red">OPEN</span></td></tr>
+<tr><td>Integration boundary</td><td>Menyiapkan adapter contract dan sandbox pattern.</td><td>Memberi kontrak vendor, format, credential process, fallback.</td><td>Integration contract/sandbox evidence.</td><td><span class="tag red">OPEN</span></td></tr>
+<tr><td>UAT and pilot</td><td>Menyiapkan test harness, evidence template, support model.</td><td>Menyiapkan UAT owner, sign-off, reconciliation owner.</td><td>UAT report, pilot decision.</td><td><span class="tag red">OPEN</span></td></tr>
+</tbody></table></div></section>
+
+<section class="section"><h2>8. Keputusan G0 yang perlu ditetapkan sekarang</h2>
+<ul><li>Apakah FinCore dipasarkan sebagai private deployment, hosted deployment, atau keduanya.</li><li>Mana saja fitur yang termasuk vendor baseline pada paket awal.</li><li>Mana saja field dan workflow yang dapat dikustomisasi tanpa code change.</li><li>Apakah setiap client memiliki database terpisah sebagai default kontraktual.</li><li>Bagaimana batas tanggung jawab FinCore dan client untuk policy, accounting, compliance, dan reporting.</li><li>Siapa pemilik approval untuk configuration publish.</li><li>Bagaimana pricing untuk standard configuration, implementation, migration, integration, dan custom engineering.</li><li>Definisi support, SLA, change request, rollback, dan exit/data export.</li></ul></section>
+
+<section class="section"><h2>Exit criteria G0 model vendor-client</h2>
+<div class="notice success"><ul><li>Vendor baseline disetujui sebagai rekomendasi produk.</li><li>Daftar control core yang tidak boleh dimatikan disetujui.</li><li>Daftar konfigurasi client dan batasnya tersedia.</li><li>Template client configuration profile dan approval record tersedia.</li><li>Versioning, effective date, snapshot, dan change request rule disetujui.</li><li>Owner dan approver vendor serta client telah ditetapkan.</li><li>Boundary policy, data, security, integration, support, migration, dan UAT tertulis.</li><li>Client baru dapat menjalani discovery tanpa mengubah source code atau SRS asli.</li></ul></div></section>
+
+<section class="section"><h2>Referensi proyek</h2><ul><li><a href="../reports/G0_DISCOVERY_GATE_READINESS.html">Report G0 Discovery Gate Readiness</a></li><li><a href="../README.md">README.md</a></li><li><a href="../docs/00_DECISION_REGISTER.md">docs/00_DECISION_REGISTER.md</a></li><li><a href="../docs/01_REQUIREMENTS.md">docs/01_REQUIREMENTS.md</a></li><li><a href="../docs/06_ARCHITECTURE.md">docs/06_ARCHITECTURE.md</a></li><li><a href="../docs/11_DEVELOPMENT_BACKLOG.md">docs/11_DEVELOPMENT_BACKLOG.md</a></li><li><a href="../docs/12_TEST_PLAN.md">docs/12_TEST_PLAN.md</a></li></ul></section>
+<footer class="footer"><strong>Dokumen usulan — bukan approval.</strong> Baseline dan konfigurasi baru menjadi keputusan resmi setelah review dan persetujuan manusia yang berwenang. SRS, ERD, dan decision register asli tidak diubah oleh report ini.</footer>
+</main>
+</body></html>

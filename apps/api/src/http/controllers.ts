@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Param,
+  Query,
   Body,
   Req,
   HttpCode,
@@ -37,8 +38,8 @@ export class HealthController {
   @Get('health')
   async health(@Req() req: AuthenticatedRequest) {
     const correlationId = req.actor?.correlationId ?? resolveCorrelationId(req);
-    const connected = await this.dbHealth.isConnected();
-    return this.foundation.getHealth(correlationId, connected);
+    const databaseStatus = await this.dbHealth.getStatus();
+    return this.foundation.getHealth(correlationId, databaseStatus);
   }
 }
 
@@ -52,6 +53,16 @@ export class ApprovalRequestsController {
   async create(@Req() req: AuthenticatedRequest, @Body() body: CreateApprovalRequestInput) {
     const entity = await this.foundation.createApprovalRequest(req.actor!, body);
     return toApprovalDto(entity);
+  }
+
+  @Get()
+  async list(@Req() req: AuthenticatedRequest, @Query('status') status?: string) {
+    const allowed = status === 'PENDING' || status === 'APPROVED' || status === 'REJECTED' ? status : undefined;
+    const items = await this.foundation.listApprovalRequests(
+      req.actor!,
+      allowed ? { status: allowed } : undefined
+    );
+    return { items: items.map(toApprovalDto) };
   }
 
   @Get(':id')
@@ -72,6 +83,27 @@ export class ApprovalRequestsController {
   ) {
     const entity = await this.foundation.decideApprovalRequest(req.actor!, id, body);
     return toApprovalDto(entity);
+  }
+}
+
+@Controller('api/v1/audit-events')
+@UseGuards(AuthGuard)
+export class AuditEventsController {
+  constructor(@Inject(FOUNDATION_SERVICE) private readonly foundation: FoundationApi) {}
+
+  @Get()
+  async list(
+    @Req() req: AuthenticatedRequest,
+    @Query('officeId') officeId?: string,
+    @Query('action') action?: string,
+    @Query('resourceType') resourceType?: string
+  ) {
+    const items = await this.foundation.listAuditEvents(req.actor!, {
+      ...(officeId ? { officeId } : {}),
+      ...(action ? { action } : {}),
+      ...(resourceType ? { resourceType } : {}),
+    });
+    return { items };
   }
 }
 
@@ -107,6 +139,11 @@ function toApprovalDto(entity: {
   id: string;
   officeId: string;
   domainAction: string;
+  amount: string | null;
+  approvalRuleId: string | null;
+  approvalTier: string | null;
+  approvalPolicyVersion: string | null;
+  approvalCheckerRole: string | null;
   makerUserId: string;
   checkerUserId: string | null;
   status: string;

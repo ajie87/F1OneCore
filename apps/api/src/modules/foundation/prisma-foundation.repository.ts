@@ -1,10 +1,12 @@
-import type { Prisma, PrismaClient } from '@fincore/database';
+import { randomUUID } from 'node:crypto';
+import { Prisma, type PrismaClient } from '@fincore/database';
 import type {
   ApprovalRequestEntity,
   AuditEventEntity,
   FoundationRepository,
   OutboxEventEntity,
 } from './foundation.service.js';
+import type { ApprovalDelegation, ApprovalRule } from './approval-policy.js';
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -52,12 +54,80 @@ export class PrismaFoundationRepository implements FoundationRepository {
     });
   }
 
+  async insertApprovalRule(rule: ApprovalRule): Promise<void> {
+    await this.db.approvalRule.create({
+      data: {
+        id: rule.id,
+        officeId: rule.officeId,
+        domainAction: rule.domainAction,
+        tier: rule.tier,
+        checkerRole: rule.checkerRole,
+        minAmount: new Prisma.Decimal(rule.minAmount),
+        maxAmount: new Prisma.Decimal(rule.maxAmount),
+        version: rule.version,
+        active: rule.active,
+      },
+    });
+  }
+
+  async insertApprovalDelegation(delegation: ApprovalDelegation): Promise<void> {
+    await this.db.approvalDelegation.create({
+      data: {
+        id: randomUUID(),
+        delegatorUserId: delegation.delegatorUserId,
+        delegateUserId: delegation.delegateUserId,
+        officeId: delegation.officeId,
+        roleCode: delegation.roleCode,
+        validFrom: new Date(delegation.validFrom),
+        validTo: new Date(delegation.validTo),
+      },
+    });
+  }
+
+  async listApprovalRules(args: { officeId: string; domainAction: string }): Promise<ApprovalRule[]> {
+    const rows = await this.db.approvalRule.findMany({
+      where: { officeId: args.officeId, domainAction: args.domainAction },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      officeId: row.officeId,
+      domainAction: row.domainAction,
+      tier: row.tier,
+      checkerRole: row.checkerRole,
+      minAmount: row.minAmount.toString(),
+      maxAmount: row.maxAmount.toString(),
+      version: row.version,
+      active: row.active,
+    }));
+  }
+
+  async listApprovalDelegations(args: { officeId: string; delegateUserId: string }): Promise<ApprovalDelegation[]> {
+    const rows = await this.db.approvalDelegation.findMany({
+      where: { officeId: args.officeId, delegateUserId: args.delegateUserId },
+      orderBy: { validFrom: 'asc' },
+    });
+    return rows.map((row) => ({
+      delegatorUserId: row.delegatorUserId,
+      delegateUserId: row.delegateUserId,
+      officeId: row.officeId,
+      roleCode: row.roleCode,
+      validFrom: toIso(row.validFrom),
+      validTo: toIso(row.validTo),
+    }));
+  }
+
   async insertApprovalRequest(entity: ApprovalRequestEntity): Promise<void> {
     await this.db.approvalRequest.create({
       data: {
         id: entity.id,
         officeId: entity.officeId,
         domainAction: entity.domainAction,
+        amount: entity.amount === null ? null : new Prisma.Decimal(entity.amount),
+        approvalRuleId: entity.approvalRuleId,
+        approvalTier: entity.approvalTier,
+        approvalPolicyVersion: entity.approvalPolicyVersion,
+        approvalCheckerRole: entity.approvalCheckerRole,
         makerUserId: entity.makerUserId,
         checkerUserId: entity.checkerUserId,
         status: entity.status,
@@ -76,6 +146,11 @@ export class PrismaFoundationRepository implements FoundationRepository {
       id: row.id,
       officeId: row.officeId,
       domainAction: row.domainAction,
+      amount: row.amount?.toString() ?? null,
+      approvalRuleId: row.approvalRuleId,
+      approvalTier: row.approvalTier,
+      approvalPolicyVersion: row.approvalPolicyVersion,
+      approvalCheckerRole: row.approvalCheckerRole,
       makerUserId: row.makerUserId,
       checkerUserId: row.checkerUserId,
       status: row.status as ApprovalRequestEntity['status'],
@@ -84,6 +159,37 @@ export class PrismaFoundationRepository implements FoundationRepository {
       createdAt: toIso(row.createdAt),
       decidedAt: row.decidedAt ? toIso(row.decidedAt) : null,
     };
+  }
+
+  async listApprovalRequests(args: {
+    officeIds: readonly string[];
+    status?: ApprovalRequestEntity['status'];
+  }): Promise<ApprovalRequestEntity[]> {
+    if (args.officeIds.length === 0) return [];
+    const rows = await this.db.approvalRequest.findMany({
+      where: {
+        officeId: { in: [...args.officeIds] },
+        ...(args.status ? { status: args.status } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      officeId: row.officeId,
+      domainAction: row.domainAction,
+      amount: row.amount?.toString() ?? null,
+      approvalRuleId: row.approvalRuleId,
+      approvalTier: row.approvalTier,
+      approvalPolicyVersion: row.approvalPolicyVersion,
+      approvalCheckerRole: row.approvalCheckerRole,
+      makerUserId: row.makerUserId,
+      checkerUserId: row.checkerUserId,
+      status: row.status as ApprovalRequestEntity['status'],
+      decisionReason: row.decisionReason,
+      version: row.version,
+      createdAt: toIso(row.createdAt),
+      decidedAt: row.decidedAt ? toIso(row.decidedAt) : null,
+    }));
   }
 
   async updateApprovalRequest(entity: ApprovalRequestEntity): Promise<boolean> {
@@ -121,9 +227,20 @@ export class PrismaFoundationRepository implements FoundationRepository {
     });
   }
 
-  async listAuditEvents(officeId?: string): Promise<AuditEventEntity[]> {
+  async listAuditEvents(args: {
+    officeIds: readonly string[];
+    officeId?: string;
+    action?: string;
+    resourceType?: string;
+  }): Promise<AuditEventEntity[]> {
+    const officeIds = args.officeId ? [args.officeId] : [...args.officeIds];
+    if (officeIds.length === 0) return [];
     const rows = await this.db.auditEvent.findMany({
-      where: officeId ? { officeId } : undefined,
+      where: {
+        officeId: { in: officeIds },
+        ...(args.action ? { action: args.action } : {}),
+        ...(args.resourceType ? { resourceType: args.resourceType } : {}),
+      },
       orderBy: { createdAt: 'asc' },
     });
     return rows.map((row) => ({

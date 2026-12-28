@@ -4,6 +4,9 @@ export { Prisma, PrismaClient } from '@prisma/client';
 export type {
   ApprovalRequest,
   AuditEvent,
+  BackupRestoreEvidence,
+  Incident,
+  JobRun,
   Office,
   OutboxEvent,
   User,

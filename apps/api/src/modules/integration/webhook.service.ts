@@ -52,6 +52,14 @@ export class WebhookService {
     signatureHex: string;
     correlationId: string;
   }): Promise<WebhookCallbackResult> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(args.idempotencyKey)) {
+      throw new DomainError(
+        422,
+        'VALIDATION_ERROR',
+        'Idempotency-Key must be 1-128 safe identifier characters.',
+        args.correlationId
+      );
+    }
     const expected = this.signPayload(args.rawBody);
     const sigBuf = Buffer.from(args.signatureHex, 'utf8');
     const expBuf = Buffer.from(expected, 'utf8');
