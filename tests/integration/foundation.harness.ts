@@ -13,7 +13,7 @@ import { createApp } from '../../apps/api/src/main.js';
 
 export const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ??
-  'postgresql://fincore_test:fincore_test_disposable@127.0.0.1:5434/fincore_test?schema=public';
+  'postgresql://fincore_test:fincore_test_disposable@127.0.0.1:5433/fincore_test?schema=public';
 
 export interface IntegrationHarness {
   prisma: PrismaClient;

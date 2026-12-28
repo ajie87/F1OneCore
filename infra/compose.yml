@@ -44,7 +44,8 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: keycloak_dev_only_change_me
     ports:
-      - "8080:8080"
+      # Mapped to 8180 to avoid conflict with local Apache on host port 8080
+      - "8180:8080"
     volumes:
       - ./keycloak/fincore-dev-realm.json:/opt/keycloak/data/import/fincore-dev-realm.json:ro
 
