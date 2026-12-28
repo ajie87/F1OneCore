@@ -1,0 +1,49 @@
+{
+  "realm": "fincore-dev",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "system_admin" },
+      { "name": "branch_maker" },
+      { "name": "branch_checker" },
+      { "name": "auditor" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "fincore-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["http://localhost:3000/*"]
+    },
+    {
+      "clientId": "fincore-api",
+      "enabled": true,
+      "bearerOnly": true
+    }
+  ],
+  "users": [
+    {
+      "username": "maker-cabang-a",
+      "enabled": true,
+      "email": "maker-a@synthetic.local",
+      "attributes": { "office_id": ["OFFICE-A"] },
+      "realmRoles": ["branch_maker"]
+    },
+    {
+      "username": "checker-cabang-a",
+      "enabled": true,
+      "email": "checker-a@synthetic.local",
+      "attributes": { "office_id": ["OFFICE-A"] },
+      "realmRoles": ["branch_checker"]
+    },
+    {
+      "username": "staff-cabang-b",
+      "enabled": true,
+      "email": "staff-b@synthetic.local",
+      "attributes": { "office_id": ["OFFICE-B"] },
+      "realmRoles": ["branch_maker", "branch_checker"]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+name: FinCore CI (Gate G1)
+
+on:
+  pull_request:
+  push:
+    branches: [main, "chore/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fincore_test
+          POSTGRES_PASSWORD: fincore_test_disposable
+          POSTGRES_DB: fincore_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U fincore_test -d fincore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://fincore_test:fincore_test_disposable@127.0.0.1:5433/fincore_test?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Generate Prisma client
+        run: pnpm db:generate
+      - name: Apply migrations to disposable test DB
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: pnpm db:migrate:test
+      - name: Unit tests (IAM, Maker-Checker, Audit Redaction, Callback Signature/Replay)
+        run: pnpm test:unit
+      - name: Integration tests (PostgreSQL persistence, HTTP API, outbox worker)
+        run: pnpm test:integration
+      - name: Dependency vulnerability audit
+        run: pnpm audit --audit-level=high

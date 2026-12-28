@@ -15,3 +15,5 @@ test-results/
 references/diagram_relasi_offline.html
 references/extracted/
 local-data/
+*.tsbuildinfo
+.manus/

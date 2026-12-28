@@ -1,0 +1,240 @@
+// FinCore Multifinance — Gate G1 Foundation Schema ONLY (IAM, Audit, Outbox)
+// No financial ledger or product tables are created until G2/G3 approval.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Office {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(32)
+  name      String   @db.VarChar(120)
+  timezone  String   @default("Asia/Jakarta") @db.VarChar(40)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  userOffices         UserOffice[]
+  approvalRequests    ApprovalRequest[]
+  auditEvents         AuditEvent[]
+  approvalRules       ApprovalRule[]
+  approvalDelegations ApprovalDelegation[]
+
+  @@map("office")
+}
+
+model User {
+  id          String   @id @default(uuid()) @db.Uuid
+  oidcSubject String   @unique @map("oidc_subject") @db.VarChar(128)
+  status      String   @default("ACTIVE") @db.VarChar(24)
+  mfaEnforced Boolean  @default(true) @map("mfa_enforced")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  userOffices UserOffice[]
+
+  @@map("iam_user")
+}
+
+model UserOffice {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  officeId  String    @map("office_id") @db.Uuid
+  roleCode  String    @map("role_code") @db.VarChar(48)
+  validTo   DateTime? @map("valid_to") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  office Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, officeId, roleCode])
+  @@index([officeId])
+  @@map("user_office")
+}
+
+model ApprovalRequest {
+  id                    String    @id @default(uuid()) @db.Uuid
+  officeId              String    @map("office_id") @db.Uuid
+  domainAction          String    @map("domain_action") @db.VarChar(64)
+  amount                Decimal?  @db.Decimal(20, 2)
+  approvalRuleId        String?   @map("approval_rule_id") @db.Uuid
+  approvalTier          String?   @map("approval_tier") @db.VarChar(48)
+  approvalPolicyVersion String?   @map("approval_policy_version") @db.VarChar(64)
+  approvalCheckerRole   String?   @map("approval_checker_role") @db.VarChar(48)
+  makerUserId           String    @map("maker_user_id") @db.Uuid
+  checkerUserId         String?   @map("checker_user_id") @db.Uuid
+  status                String    @default("PENDING") @db.VarChar(24)
+  decisionReason        String?   @map("decision_reason") @db.Text
+  version               Int       @default(1)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedAt             DateTime? @map("decided_at") @db.Timestamptz(6)
+
+  office Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
+
+  @@index([officeId, status])
+  @@map("approval_request")
+}
+
+model ApprovalRule {
+  id           String   @id @default(uuid()) @db.Uuid
+  officeId     String   @map("office_id") @db.Uuid
+  domainAction String   @map("domain_action") @db.VarChar(64)
+  tier         String   @db.VarChar(48)
+  checkerRole  String   @map("checker_role") @db.VarChar(48)
+  minAmount    Decimal  @map("min_amount") @db.Decimal(20, 2)
+  maxAmount    Decimal  @map("max_amount") @db.Decimal(20, 2)
+  version      String   @db.VarChar(64)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  office Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
+
+  @@index([officeId, domainAction, active])
+  @@map("approval_rule")
+}
+
+model ApprovalDelegation {
+  id              String   @id @default(uuid()) @db.Uuid
+  delegatorUserId String   @map("delegator_user_id") @db.Uuid
+  delegateUserId  String   @map("delegate_user_id") @db.Uuid
+  officeId        String   @map("office_id") @db.Uuid
+  roleCode        String   @map("role_code") @db.VarChar(48)
+  validFrom       DateTime @map("valid_from") @db.Timestamptz(6)
+  validTo         DateTime @map("valid_to") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  office Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
+
+  @@index([officeId, delegateUserId, validFrom, validTo])
+  @@map("approval_delegation")
+}
+
+model AuditEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  officeId      String   @map("office_id") @db.Uuid
+  actorId       String   @map("actor_id") @db.VarChar(128)
+  correlationId String   @map("correlation_id") @db.VarChar(64)
+  action        String   @db.VarChar(64)
+  resourceType  String   @map("resource_type") @db.VarChar(48)
+  resourceId    String   @map("resource_id") @db.VarChar(64)
+  reason        String?  @db.Text
+  redactedDiff  Json?    @map("redacted_diff")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  office Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
+
+  @@index([officeId, createdAt])
+  @@index([correlationId])
+  @@map("audit_event")
+}
+
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  topic          String    @db.VarChar(64)
+  idempotencyKey String    @unique @map("idempotency_key") @db.VarChar(128)
+  payloadHash    String    @map("payload_hash") @db.Char(64)
+  payloadJson    Json      @map("payload_json")
+  status         String    @default("PENDING") @db.VarChar(20)
+  retryCount     Int       @default(0) @map("retry_count")
+  lockedAt       DateTime? @map("locked_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error") @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dispatchedAt   DateTime? @map("dispatched_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("outbox_event")
+}
+
+model WebhookDelivery {
+  id             String   @id @default(uuid()) @db.Uuid
+  provider       String   @db.VarChar(64)
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(128)
+  payloadHash    String   @map("payload_hash") @db.Char(64)
+  ackId          String   @map("ack_id") @db.Uuid
+  correlationId  String   @map("correlation_id") @db.VarChar(64)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([provider, idempotencyKey])
+  @@map("webhook_delivery")
+}
+
+// OPS-01 operational records. Policy details remain subject to TBD-12.
+// scopeKey identifies the client/deployment represented by this dedicated DB.
+model JobRun {
+  id             String    @id @default(uuid()) @db.Uuid
+  scopeKey       String    @map("scope_key") @db.VarChar(128)
+  jobName        String    @map("job_name") @db.VarChar(96)
+  runKey         String    @map("run_key") @db.VarChar(128)
+  status         String    @db.VarChar(24)
+  requestedBy    String?   @map("requested_by") @db.VarChar(128)
+  correlationId  String?   @map("correlation_id") @db.VarChar(64)
+  checkpoint     Json?
+  attempt        Int       @default(0)
+  leaseOwner     String?   @map("lease_owner") @db.VarChar(128)
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error") @db.VarChar(500)
+  startedAt      DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([scopeKey, jobName, runKey])
+  @@index([scopeKey, status, createdAt])
+  @@index([scopeKey, jobName, status])
+  @@map("job_run")
+}
+
+model Incident {
+  id             String    @id @default(uuid()) @db.Uuid
+  scopeKey       String    @map("scope_key") @db.VarChar(128)
+  severity       String    @db.VarChar(16)
+  category       String    @db.VarChar(48)
+  status         String    @db.VarChar(24)
+  title          String    @db.VarChar(200)
+  summary        String?   @db.Text
+  correlationId  String?   @map("correlation_id") @db.VarChar(64)
+  openedBy       String    @map("opened_by") @db.VarChar(128)
+  ownerUserId    String?   @map("owner_user_id") @db.VarChar(128)
+  acknowledgedBy String?   @map("acknowledged_by") @db.VarChar(128)
+  resolvedBy     String?   @map("resolved_by") @db.VarChar(128)
+  containment    String?   @db.Text
+  resolution     String?   @db.Text
+  openedAt       DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(6)
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([scopeKey, status, severity])
+  @@index([scopeKey, openedAt])
+  @@index([correlationId])
+  @@map("incident")
+}
+
+model BackupRestoreEvidence {
+  id              String    @id @default(uuid()) @db.Uuid
+  scopeKey        String    @map("scope_key") @db.VarChar(128)
+  operation       String    @db.VarChar(16)
+  status          String    @db.VarChar(16)
+  sourceReference String?   @map("source_reference") @db.VarChar(200)
+  targetReference String?   @map("target_reference") @db.VarChar(200)
+  artifactSha256  String?   @map("artifact_sha256") @db.Char(64)
+  toolVersion     String?   @map("tool_version") @db.VarChar(128)
+  rowCount        Int?      @map("row_count")
+  durationMs      Int?      @map("duration_ms")
+  metadata        Json?
+  executedBy      String?   @map("executed_by") @db.VarChar(128)
+  correlationId   String?   @map("correlation_id") @db.VarChar(64)
+  startedAt       DateTime  @map("started_at") @db.Timestamptz(6)
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([scopeKey, operation, createdAt])
+  @@index([scopeKey, status, createdAt])
+  @@index([correlationId])
+  @@map("backup_restore_evidence")
+}
